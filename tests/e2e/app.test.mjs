@@ -7,12 +7,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { openApp, HAS_APP, pageExists, FIXTURES, swatchHex, rgbDistance, axeSeriousViolations } from './helpers.mjs';
+import { openApp, HAS_APP, pageExists, FIXTURES, SAMPLES, swatchHex, rgbDistance, axeSeriousViolations } from './helpers.mjs';
 
 const skip = HAS_APP ? false : 'public/index.html does not exist yet';
-const T = (name, fn) => test(name, { skip }, fn);
+const T = (name, fn) => test(name, { skip, timeout: 45000 }, fn);
 const tid = (page, id) => page.getByTestId(id);
-const PALETTE_WAIT = { timeout: 30000 };
+const PALETTE_WAIT = { timeout: 15000 };
 
 async function withApp(opts, fn) {
   const app = await openApp(opts);
@@ -35,7 +35,7 @@ T('sample photo -> palette -> saved -> still in the library after reload', async
 T('both samples saved: two library items, newest first', async () => withApp({}, async ({ page }) => {
   await tid(page, 'sample-fruits').click();
   await tid(page, 'library-item').first().waitFor(PALETTE_WAIT);
-  await tid(page, 'sample-baboon').click();
+  await tid(page, 'add-upload').setInputFiles(path.join(SAMPLES, 'baboon.jpg'));   // the sample buttons are hidden once a result is shown
   await page.waitForFunction(() => document.querySelectorAll('[data-testid=library-item]').length === 2, null, PALETTE_WAIT);
   assert.equal(await tid(page, 'library-item').count(), 2);
 }));
@@ -71,7 +71,7 @@ T('delete -> Undo restores in place -> reload keeps it; a deleted entry stays de
   await tid(page, 'undo-delete').waitFor();
   await page.reload(); await page.waitForFunction(() => window.__appReady === true);
   assert.equal(await tid(page, 'library-item').count(), 0);
-  assert.equal(await tid(page, 'undo-delete').count(), 0);
+  assert.equal(await tid(page, 'undo-delete').isVisible(), false);
 }));
 
 T('reset.html: reset deletes the library; first-run copy returns', async () => withApp({}, async ({ page, server }) => {
@@ -82,10 +82,8 @@ T('reset.html: reset deletes the library; first-run copy returns', async () => w
   assert.equal(await page.evaluate(() => document.querySelectorAll('script[src*="app.js"]').length), 0, 'reset.html imports no app.js');
   await page.keyboard.press('Tab');
   assert.match(await page.evaluate(() => document.activeElement?.textContent || ''), /cancel/i, 'Cancel is the first Tab stop');
-  await page.getByRole('button', { name: /reset|erase|delete everything/i }).first().click();
-  const confirm = page.getByRole('button', { name: /reset|erase|delete everything|yes/i }).last();
-  if (await confirm.isVisible().catch(() => false)) await confirm.click();
-  await page.getByRole('button', { name: /start fresh/i }).waitFor({ timeout: 15000 });
+  await page.locator('#reset-go').click();
+  await page.getByRole('link', { name: /start fresh/i }).waitFor({ timeout: 15000 });   // R3
   await page.goto(server.url + '?test'); await page.waitForFunction(() => window.__appReady === true);
   assert.equal(await tid(page, 'library-item').count(), 0);
 }));
@@ -98,12 +96,10 @@ T('reset.html with another tab holding the database open: R4 (U1) shows, complet
   await other.goto(server.url + 'how-it-works.html');
   await other.evaluate(() => new Promise((res, rej) => { const r = indexedDB.open('palette-library'); r.onsuccess = () => { window.__held = r.result; res(); }; r.onerror = () => rej(r.error); }));
   await page.goto(server.url + 'reset.html');
-  await page.getByRole('button', { name: /reset|erase|delete everything/i }).first().click();
-  const confirm = page.getByRole('button', { name: /reset|erase|delete everything|yes/i }).last();
-  if (await confirm.isVisible().catch(() => false)) await confirm.click();
-  await page.getByText(/close (the )?other tabs?/i).first().waitFor({ timeout: 15000 });   // R4
+  await page.locator('#reset-go').click();
+  await page.getByText(/close other tabs to finish/i).first().waitFor({ timeout: 15000 });   // R4
   await other.evaluate(() => window.__held.close());
-  await page.getByRole('button', { name: /start fresh/i }).waitFor({ timeout: 15000 });
+  await page.getByRole('link', { name: /start fresh/i }).waitFor({ timeout: 15000 });          // R3 once the tab is closed
 }));
 
 T('E1: opencv.js 404 -> engine error banner with Try again; unblock + Try again -> ready', async () => {

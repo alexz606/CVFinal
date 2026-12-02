@@ -27,9 +27,8 @@
 </div>
 <noscript><p class="noscript">This app needs JavaScript. Turn it on and reload.</p></noscript>
 
-<div id="banners" class="banner-area" data-testid="banners"></div>
-
 <main id="main">
+  <div id="banners" class="banner-area" data-testid="banners"></div>
   <section id="unsupported" class="surface panel" hidden aria-labelledby="unsupported-title">
     <h2 id="unsupported-title" tabindex="-1">This browser can't run the app</h2>
     <p>Color Palette Extractor needs a recent version of Chrome, Edge, Firefox or Safari.</p>
@@ -100,7 +99,7 @@
         <div class="btn-row">
           <button type="button" class="btn btn--primary" id="add-another" data-add>Add another photo</button>
           <button type="button" class="btn btn--secondary" id="camera-another" data-add hidden aria-haspopup="dialog">Take photo</button>
-          <span class="copy-all-wrap"><button type="button" class="btn btn--secondary" id="copy-all">Copy all</button><span class="badge-copied" id="copy-all-badge" aria-hidden="true" hidden>Copied</span></span>
+          <span class="copy-all-wrap"><button type="button" class="btn btn--secondary" id="copy-all">Copy all</button><span class="badge-copied" id="copy-all-badge" aria-hidden="true" hidden></span></span>
         </div>
       </div>
       <div class="result__images">
@@ -197,7 +196,7 @@
   </div>
   <div class="toast-region"><div class="toast-region__inner"></div></div>
   <div class="sheet-sticky-bottom sheet__foot">
-    <span class="copy-all-wrap"><button type="button" class="btn btn--secondary" id="entry-copy-all">Copy all</button><span class="badge-copied" id="entry-copy-badge" aria-hidden="true" hidden>Copied</span></span>
+    <span class="copy-all-wrap"><button type="button" class="btn btn--secondary" id="entry-copy-all">Copy all</button><span class="badge-copied" id="entry-copy-badge" aria-hidden="true" hidden></span></span>
     <button type="button" class="btn btn--tertiary btn--delete" id="entry-delete">
       <svg class="glyph glyph--danger" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6"/></svg>
       Delete
@@ -217,19 +216,21 @@
     <section class="set-section" aria-labelledby="set-colors">
       <h3 id="set-colors">Colors</h3>
       <div class="set-row">
-        <label for="set-k">Number of colors</label>
+        <label class="field-label" for="set-k">Number of colors</label>
         <div class="stepper">
           <button type="button" class="btn btn--icon" id="k-dec" aria-label="Fewer colors">&minus;</button>
-          <input type="number" id="set-k" min="3" max="10" step="1" value="6" inputmode="numeric" aria-describedby="set-k-help">
+          <input type="number" class="field" id="set-k" min="3" max="10" step="1" value="6" inputmode="numeric" aria-describedby="set-k-help">
           <button type="button" class="btn btn--icon" id="k-inc" aria-label="More colors">+</button>
         </div>
-        <p class="help" id="set-k-help">Applies to the next photo you add. We may show fewer if a photo has few distinct colors.</p>
+        <p class="field-help" id="set-k-help">Applies to the next photo you add. We may show fewer if a photo has few distinct colors.</p>
       </div>
-      <fieldset class="set-row segmented" id="set-format">
-        <legend>Copy colors as</legend>
-        <label class="seg"><input type="radio" name="format" value="hex" checked><span>HEX</span></label>
-        <label class="seg"><input type="radio" name="format" value="rgb"><span>RGB</span></label>
-        <label class="seg"><input type="radio" name="format" value="hsl"><span>HSL</span></label>
+      <fieldset class="set-row" id="set-format">
+        <legend class="field-label">Copy colors as</legend>
+        <div class="segmented">
+          <span class="segmented__item"><input class="segmented__input" type="radio" name="format" value="hex" id="fmt-hex" checked><label class="segmented__label" for="fmt-hex">HEX</label></span>
+          <span class="segmented__item"><input class="segmented__input" type="radio" name="format" value="rgb" id="fmt-rgb"><label class="segmented__label" for="fmt-rgb">RGB</label></span>
+          <span class="segmented__item"><input class="segmented__input" type="radio" name="format" value="hsl" id="fmt-hsl"><label class="segmented__label" for="fmt-hsl">HSL</label></span>
+        </div>
       </fieldset>
     </section>
     <section class="set-section" aria-labelledby="set-library">

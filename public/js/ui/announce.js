@@ -35,17 +35,12 @@ export function announce(text, kind = 'status') {
 export function alertAfterFocus(text) { setTimeout(() => announce(text, 'alert'), 150); }
 
 /** In-flow toast (never fixed, never focusable). Visual only unless `say` is given. */
-export function toast(text, { say, ms = 3000 } = {}) {
+export function toast(text, { say, ms = 5000 } = {}) {
   const dlg = top();
   const inner = dlg ? $('.toast-region__inner', dlg) : $('#page-toasts-inner');
   const t = el('p', { class: 'toast glass-thick', text });
   inner.replaceChildren(t);
-  let paused = false;
-  let timer;
-  const arm = () => { clearTimeout(timer); timer = setTimeout(() => { if (paused) return arm(); t.remove(); }, ms); };
-  t.addEventListener('mouseenter', () => { paused = true; });
-  t.addEventListener('mouseleave', () => { paused = false; });
-  arm();
+  setTimeout(() => t.remove(), ms);   // at least 5 s on screen; the status text is announced separately
   if (say) announce(say, 'status');
   return t;
 }

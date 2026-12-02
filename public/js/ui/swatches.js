@@ -1,6 +1,6 @@
 // Palette list (swatch buttons), share bar and copy feedback (D1, D3, D4, D6). Used by the result and the entry dialog.
 import { formatColor } from '../color/color.js';
-import { el, cap, icon, ICONS } from './dom.js';
+import { el, cap } from './dom.js';
 import { announce } from './announce.js';
 import { S } from './strings.js';
 
@@ -16,7 +16,7 @@ export function renderPalette({ list, bar, colors, format }) {
     const pct = Math.round(c.share * 100);
     const name = cap(c.name);
     const label = `${name}, ${value}, ${pct}%${format === 'hex' ? '' : `, hex ${c.hex}`}. Copy as ${FORMAT_LABEL[format]}.`;
-    const badge = el('span', { class: 'badge-copied', 'aria-hidden': 'true', hidden: true }, icon(ICONS.check, 'glyph glyph--sm'), 'Copied');
+    const badge = el('span', { class: 'badge-copied', 'aria-hidden': 'true', hidden: true });
     const btn = el('button', { type: 'button', class: 'swatch color-chip', 'data-testid': 'swatch', 'aria-label': label, dataset: { hex: c.hex } },
       el('span', { class: 'swatch__name', text: name }),
       el('span', { class: 'swatch__value', text: value }),
