@@ -102,6 +102,36 @@ try {
     let junk; try { await db.importLibrary(new Blob(['{"x":1}'])); } catch (x) { junk = x; }
     check('import rejects non-export file', junk?.code === 'UNKNOWN');
 
+    // ---- hostile import: shallow-valid file with bad entries, extra fields, bad settings
+    const good = JSON.parse(await exp.text());
+    const g0 = good.photos[0], gp = good.palettes.find((x) => x.photoId === g0.id);
+    const evil = (o) => new Blob([JSON.stringify(o)]);
+    const hostile = { ...good, photos: [
+        { ...g0, id: 'ok-1', extra: '<img src=x onerror=alert(1)>', __proto__x: 1 },
+        { ...g0, id: 5 }, { ...g0, id: 'name-obj', name: { a: 1 } }, { ...g0, id: 'bad-dim', width: -3 },
+        { ...g0, id: 'bad-b64', original: { type: 'image/jpeg', data: 'not base64!!' } },
+        { ...g0, id: 'bad-mime', thumb: { type: 'text/html', data: g0.thumb.data } },
+        { ...g0, id: 'no-pal' }],
+      palettes: [
+        { ...gp, id: 'pal-ok', photoId: 'ok-1', hack: 1 },
+        { ...gp, id: 'pal-bad-hex', photoId: 'bad-dim', colors: [{ hex: 'red', rgb: [1, 2, 3], share: 1 }] },
+        { ...gp, id: 'pal-orphan', photoId: 'does-not-exist' }],
+      settings: [{ key: 'k', value: 99 }, { key: 'k', value: 7 }, { key: 'colorFormat', value: 'hsl' },
+        { key: 'colorFormat', value: 'cmyk' }, { key: 'evil', value: 1 }, { key: 'engineSeen', value: 'yes' }, { key: 'cameraPrimed', value: true }] };
+    await db.resetAppData();
+    const hr = await db.importLibrary(evil(hostile));
+    const hl = await db.listEntries(); const he = await db.getEntry('ok-1');
+    check('hostile import: only the valid entry is kept, skips counted', hr.photos === 1 && hr.palettes === 1 && hr.skipped === 8 && hl.length === 1 && hl[0].id === 'ok-1', JSON.stringify(hr));
+    check('hostile import: only known fields stored', he && !('extra' in he) && !('hack' in he) && Object.keys(he).sort().join() === 'colors,createdAt,height,id,k,name,original,paletteId,result,thumb,width');
+    check('settings whitelist: bad keys/values dropped, good kept', (await db.getSetting('k')) === 7 && (await db.getSetting('colorFormat')) === 'hsl'
+      && (await db.getSetting('evil')) === undefined && (await db.getSetting('engineSeen')) === undefined && (await db.getSetting('cameraPrimed')) === true);
+    let big;
+    const fake = new Blob(['{}']); Object.defineProperty(fake, 'size', { value: 201 * 1024 * 1024 });
+    try { await db.importLibrary(fake); big = null; } catch (x) { big = x; }
+    check('import over 200 MB -> DbError TOO_LARGE', big?.code === 'TOO_LARGE');
+    // restore the two-entry library for the checks below
+    await db.resetAppData(); await db.importLibrary(exp);
+
     // ---- quota -> S1 (simulated: IDBObjectStore.add throws QuotaExceededError)
     const origAdd = IDBObjectStore.prototype.add;
     IDBObjectStore.prototype.add = function (v, k) { if (this.name === 'photos') throw new DOMException('quota', 'QuotaExceededError'); return origAdd.call(this, v, k); };

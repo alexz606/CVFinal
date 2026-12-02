@@ -9,7 +9,8 @@
 // - Inside tx.onerror read event.target.error (tx.error is still null there).
 // - Storage failures become DbError with a code the UI maps to copy IDs:
 //   S1 quota full | U1 upgrade blocked by another tab | U2 newer version opened elsewhere
-//   VERSION stored DB is newer than this code (reload) | UNKNOWN anything else.
+//   VERSION stored DB is newer than this code (reload) | TOO_LARGE import file over 200 MB
+//   UNKNOWN anything else (including 'not a library export').
 
 export const DB_NAME = 'palette-library';
 export const DB_VERSION = 1;
@@ -309,24 +310,101 @@ export async function exportLibrary() {
   return new Blob([JSON.stringify(doc)], { type: 'application/json' });
 }
 
-/** Merge an exported file into the library (same ids are overwritten). Returns {photos, palettes}. */
+export const IMPORT_MAX_BYTES = 200 * 1024 * 1024;
+const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
+const IMG_TYPE = /^image\/(jpeg|png|webp)$/;
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isStr = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max;
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const isNum3 = (v, lo, hi) => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && n >= lo && n <= hi);
+
+function cleanImage(v) {
+  if (!isObj(v) || typeof v.type !== 'string' || !IMG_TYPE.test(v.type) || typeof v.data !== 'string'
+      || v.data.length % 4 !== 0 || !B64.test(v.data)) return null;
+  try { return b64ToBlob(v); } catch { return null; }
+}
+
+function cleanColor(c) {
+  if (!isObj(c) || typeof c.hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(c.hex) || !isNum3(c.rgb, 0, 255)
+      || typeof c.share !== 'number' || !(c.share >= 0 && c.share <= 1)) return null;
+  const out = { hex: c.hex.toLowerCase(), rgb: c.rgb.slice(), share: c.share };
+  if (isNum3(c.lab, -200, 200)) out.lab = c.lab.slice();
+  if (isNum3(c.hsl, 0, 360)) out.hsl = c.hsl.slice();
+  if (typeof c.name === 'string' && c.name.length <= 64) out.name = c.name;
+  if (c.textColor === '#000000' || c.textColor === '#ffffff') out.textColor = c.textColor;
+  if (typeof c.contrast === 'number' && c.contrast >= 1 && c.contrast <= 21) out.contrast = c.contrast;
+  return out;
+}
+
+function cleanPalette(p, photoIds) {
+  if (!isObj(p) || !isStr(p.id, 100) || !isStr(p.photoId, 100) || !photoIds.has(p.photoId)
+      || !Number.isFinite(p.createdAt) || !isInt(p.k, 1, 64) || !Array.isArray(p.colors)
+      || p.colors.length < 1 || p.colors.length > 64) return null;
+  const colors = p.colors.map(cleanColor);
+  if (colors.some((c) => c === null)) return null;
+  return { id: p.id, photoId: p.photoId, createdAt: p.createdAt, colors, k: p.k };
+}
+
+function cleanPhoto(p) {
+  if (!isObj(p) || !isStr(p.id, 100) || typeof p.name !== 'string' || p.name.length > 255 || !Number.isFinite(p.createdAt)
+      || !(p.width == null || isInt(p.width, 1, 100000)) || !(p.height == null || isInt(p.height, 1, 100000))) return null;
+  const original = cleanImage(p.original), result = cleanImage(p.result), thumb = cleanImage(p.thumb);
+  if (!original || !result || !thumb) return null;
+  return { id: p.id, name: p.name, createdAt: p.createdAt, width: p.width, height: p.height, original, result, thumb };  // width/height may be absent (older saves)
+}
+
+const SETTING_RULES = {
+  k: (v) => isInt(v, 3, 10),
+  colorFormat: (v) => v === 'hex' || v === 'rgb' || v === 'hsl',
+  cameraPrimed: (v) => typeof v === 'boolean',
+  persistGranted: (v) => typeof v === 'boolean',
+  engineSeen: (v) => typeof v === 'boolean',
+};
+
+/**
+ * Merge an exported file into the library (same ids are overwritten). Only known, type-checked fields
+ * are copied; a photo whose data is malformed, or that has no valid palette, is skipped as a pair.
+ * Files over IMPORT_MAX_BYTES (200 MB) are rejected with DbError code 'TOO_LARGE'; a file that is not
+ * an export is 'UNKNOWN'. Returns {photos, palettes, skipped} (counts; skipped = photos + orphan palettes dropped).
+ */
 export async function importLibrary(blob) {
+  if (!isBlob(blob)) throw new DbError('UNKNOWN', 'That file is not a library export.');
+  if (blob.size > IMPORT_MAX_BYTES) throw new DbError('TOO_LARGE', 'That file is too large to import.');
   let doc;
   try { doc = JSON.parse(await blob.text()); } catch (e) { throw new DbError('UNKNOWN', 'That file is not a library export.', e); }
-  if (!doc || doc.format !== EXPORT_FORMAT || doc.version !== 1 || !Array.isArray(doc.photos) || !Array.isArray(doc.palettes)) {
+  if (!isObj(doc) || doc.format !== EXPORT_FORMAT || doc.version !== 1 || !Array.isArray(doc.photos) || !Array.isArray(doc.palettes)) {
     throw new DbError('UNKNOWN', 'That file is not a library export.');
   }
-  let photos;
-  try {
-    photos = doc.photos.map((p) => ({ ...p, original: b64ToBlob(p.original), result: b64ToBlob(p.result), thumb: b64ToBlob(p.thumb) }));
-  } catch (e) { throw new DbError('UNKNOWN', 'The export file is damaged.', e); }
-  const settings = Array.isArray(doc.settings) ? doc.settings : [];
+  const cleanPhotos = new Map();
+  let skipped = 0;
+  for (const raw of doc.photos) {
+    const ph = cleanPhoto(raw);
+    if (ph) cleanPhotos.set(ph.id, ph); else skipped++;
+  }
+  const ids = new Set(cleanPhotos.keys());
+  const palettes = new Map();                           // by photoId: one palette per photo
+  for (const raw of doc.palettes) {
+    const pal = cleanPalette(raw, ids);
+    if (pal) palettes.set(pal.photoId, pal); else skipped++;
+  }
+  const photos = [...cleanPhotos.values()].filter((ph) => {
+    if (palettes.has(ph.id)) return true;
+    skipped++; return false;
+  });
+  const keep = new Set(photos.map((ph) => ph.id));
+  const pals = [...palettes.values()].filter((pal) => keep.has(pal.photoId));
+  const settings = [];
+  for (const s of Array.isArray(doc.settings) ? doc.settings : []) {
+    if (isObj(s) && typeof s.key === 'string' && Object.hasOwn(SETTING_RULES, s.key) && SETTING_RULES[s.key](s.value)) {
+      settings.push({ key: s.key, value: s.value });
+    }
+  }
   await run('readwrite', ['photos', 'palettes', 'settings', 'history'], (tx) => {
     const ps = tx.objectStore('photos');
     photos.forEach((p) => ps.put(p));
     const pl = tx.objectStore('palettes');
     // The photoId index is unique: drop a palette with another id for the same photo, then put.
-    doc.palettes.forEach((p) => {
+    pals.forEach((p) => {
       pl.index('photoId').getKey(p.photoId).onsuccess = (e) => {
         const key = e.target.result;
         if (key !== undefined && key !== p.id) pl.delete(key);
@@ -337,7 +415,7 @@ export async function importLibrary(blob) {
     settings.forEach((s) => st.put(s));
     tx.objectStore('history').add({ at: Date.now(), type: 'import', photoId: null });
   });
-  return { photos: photos.length, palettes: doc.palettes.length };
+  return { photos: photos.length, palettes: pals.length, skipped };
 }
 
 // ---- reset ----------------------------------------------------------------------------------
