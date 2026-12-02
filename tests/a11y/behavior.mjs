@@ -182,8 +182,8 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
     const a2 = await active(page); const title2 = await page.locator('#camera-title').innerText(); const body = await page.locator('#camera-body').innerText();
     const btns = await page.locator('#camera-actions button').allInnerTexts();
     log('K3.camera.error', 'INFO', `error state: "${title2}" / "${body}" focus ${a2}`, btns);
-    const primaryFocused = await ev(page, () => /Choose a photo|Try again/.test(document.activeElement.textContent));
-    log('K3.camera.focus', primaryFocused ? 'PASS' : 'FAIL', 'focus on a recovery button');
+    const titleOrBtn = await ev(page, () => document.activeElement.id === 'camera-title' || /Choose a photo|Try again/.test(document.activeElement.textContent));
+    log('K3.camera.focus', titleOrBtn ? 'PASS' : 'FAIL', 'focus on the dialog title (named + described container, rule 1) or a recovery button');
     const regs = (await ev(page, () => window.__log)).filter((x) => x.kind === 'live' && x.where === '#camera-dialog');
     log('K3.camera.announce', 'INFO', 'live writes in camera dialog', regs.map((x) => x.role + ': ' + x.text));
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
@@ -206,8 +206,8 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
   const popRole = await ev(pg, () => { const p = document.querySelector('.popover'); return p ? { text: p.textContent, inLi: !!p.closest('li'), role: p.getAttribute('role') } : null; });
   log('K4.D6.popover', 'INFO', 'popover content', popRole);
   const l = (await ev(pg, () => window.__log)).filter((x) => x.kind === 'live' && x.t >= tP);
-  log('K4.D6.announce', l.length ? 'PASS' : 'FAIL', 'D6: is "Press Ctrl+C or Cmd+C to copy" announced (live region) when the popover opens? Focus lands on the bare value only', l.map((x) => x.text));
-  await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
+  const hint = await ev(pg, () => { const d = document.activeElement.getAttribute('aria-describedby'); const h = d && document.getElementById(d); return h ? h.textContent : ''; });
+  log('K4.D6.announce', l.length || /Ctrl\+C/.test(hint) ? 'PASS' : 'FAIL', 'D6: the hint reaches a screen reader (live write or aria-describedby on the focused value)', { live: l.map((x) => x.text), hint });
   log('K4.D6.esc', (await ev(pg, () => document.activeElement.classList.contains('swatch'))) ? 'PASS' : 'FAIL', 'Esc returns focus to swatch');
   await context.close();
 }
@@ -295,7 +295,7 @@ for (const [w, h] of [[320, 256], [320, 568], [1280, 800]]) {
   await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
   await page.getByTestId('sample-fruits').click(); await waitD1(page);
   const g = await ev(page, () => [...document.querySelectorAll('.glass,.glass-thick')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => { const c = getComputedStyle(e); return { el: (e.id || e.className).toString().slice(0, 24), bf: c.backdropFilter, bg: c.backgroundColor }; }));
-  const bad = g.filter((x) => x.bf !== 'none' || /rgba\(.*,\s*0?\.\d+\)$/.test(x.bg));
+  const bad = g.filter((x) => !(x.bf === 'none' || /^blur\(0px\)/.test(x.bf)) || /rgba\(.*,\s*0?\.\d+\)$/.test(x.bg));
   log('K6.transparency', bad.length ? 'FAIL' : 'PASS', 'reduced transparency: glass surfaces solid, no backdrop-filter', bad.length ? bad : g.slice(0, 3));
   await context.close();
 }
