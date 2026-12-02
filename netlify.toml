@@ -77,6 +77,12 @@
   [headers.values]
     Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
+# Static 404 page (D-010, F10): Netlify serves it for unknown paths. It is a page, so it gets the page CSP.
+[[headers]]
+  for = "/404.html"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+
 # WORKER CSP (Vera, D-003): only /worker.js. The worker's own response sets its policy (opencv.js needs
 # 'unsafe-eval' in the worker; the page does not). Matches no page path above.
 [[headers]]

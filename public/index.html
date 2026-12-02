@@ -43,7 +43,7 @@
         <h2 id="add-title" data-default="Find the colors in any photo.">Find the colors in any photo.</h2>
         <p class="drop__sub" id="add-sub">Add a photo and we'll show its main colors. It stays on this device.</p>
       </div>
-      <p class="field-error" id="add-error" role="alert" hidden></p>
+      <p class="field-error" id="add-error" hidden></p>
       <div class="btn-row btn-row--center">
         <button type="button" class="btn btn--primary btn--lg" id="add-btn" data-add>Add photo</button>
         <button type="button" class="btn btn--secondary btn--lg" id="camera-btn" data-add hidden aria-haspopup="dialog">Take photo</button>
@@ -120,7 +120,7 @@
           Undo delete
         </button>
       </div>
-      <div class="inline-note" id="library-note" role="alert" hidden>
+      <div class="inline-note" id="library-note" hidden>
         <svg class="glyph glyph--danger" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="M10 6v5M10 13.4v.1"/></svg>
         <p id="library-note-text"></p>
         <div class="btn-row">
@@ -253,7 +253,7 @@
       </div>
       <div class="inline-note" id="io-bad" hidden>
         <svg class="glyph glyph--danger" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="M10 6v5M10 13.4v.1"/></svg>
-        <p>That file isn't a library backup.</p>
+        <p id="io-bad-text">That file isn't a library backup.</p>
         <button type="button" class="btn btn--secondary" id="io-bad-choose">Choose another file</button>
       </div>
     </section>

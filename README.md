@@ -11,7 +11,8 @@ but not yet `index.html`, so `/` returns 404 until the frontend lands.
 ## Run it locally
 
 ```bash
-node scripts/serve-local.mjs            # or: node scripts/serve-local.mjs --port 9000
+npm run serve                           # same as: node scripts/serve-local.mjs
+node scripts/serve-local.mjs --port 9000  # another port
 ```
 
 Then open **http://localhost:8080**.
@@ -25,12 +26,22 @@ Netlify will send. It needs Node 22 and no dependencies.
 
 ```bash
 npm run test:unit       # pure JavaScript unit tests (node --test)
-npm run test:e2e        # browser end-to-end tests (Playwright with Chromium)
-npm test                # unit + e2e
+npm run test:harness    # browser harnesses: worker, database, OpenCV engine, CSP probe (Chromium)
+npm run test:e2e        # browser end-to-end tests (Playwright with Chromium), one at a time
+npm run test:a11y       # accessibility checks with axe-core (see AXE_JS below)
+npm test                # unit + harness + e2e
 ```
 
-`npm run test:e2e` needs Playwright with Chromium installed; the test helper loads it at run time, and
-`package.json` does not list it as a dependency.
+`npm run test:harness` and `npm run test:e2e` need Playwright with Chromium installed; the test helpers
+load it at run time, and `package.json` does not list it as a dependency.
+
+**AXE_JS is optional.** The axe checks in `test:a11y` (and in e2e) read axe-core from the file named by
+the `AXE_JS` environment variable. Without it, those checks are skipped and reported as skipped; the rest
+of the tests still run. To run them:
+
+```bash
+AXE_JS=/path/to/axe.min.js npm run test:a11y
+```
 
 ## Deploy to Netlify
 
@@ -78,6 +89,15 @@ curl -sI https://SITE/ | grep -i '^content-security-policy:' | grep -c "unsafe-e
 curl -sI https://SITE/ | grep -iE '^(x-content-type-options|referrer-policy|permissions-policy):'
 ```
 
+Vera's loop (docs/security.md section 6) checks every header on the pages, the worker, and an unknown path
+that gets the 404 page. Expect exactly one CSP on every HTML response, and one on `/worker.js` too:
+
+```bash
+for p in / /index.html /how-it-works /resources /reset /worker.js /does-not-exist; do
+  echo "== $p"; curl -sI "https://SITE$p" | grep -i -E 'content-security|x-content|referrer|permissions'
+done
+```
+
 Then, in a browser on the deployed URL (docs/04 section 6):
 
 - [ ] Network: `opencv.js` returns 200. On a second load it shows "(disk cache)".
@@ -96,6 +116,19 @@ Netlify's compression of the 10.96 MB `opencv.js` is not verified yet. Check it 
 - **Engine loading takes a long time or fails:** see `docs/05-troubleshooting-hangs-devtools.md`, which
   covers the DevTools steps (Application → IndexedDB, Storage → Clear site data, worker console).
 - Clearing site data for this origin also deletes the library.
+
+## Known limits
+
+- **Netlify header merging is UNVERIFIED** until a real deploy confirms it. The config avoids the question:
+  no two rules set the same header on the same path (`scripts/validate-netlify.py` checks this), so each
+  page and `/worker.js` get exactly one CSP. The post-deploy loop above confirms it.
+- **opencv.js compression on Netlify is UNVERIFIED** until the first deploy. The first curl command above
+  checks it. The local server does not compress.
+- **Deploy previews start with an empty library**, because each preview is its own origin. Production and
+  the local server have their own libraries too.
+- The local server does not emulate Netlify's custom 404 page, so `/does-not-exist` returns a plain 404
+  locally. `/404.html` itself is served with its page CSP once the file exists.
+- Firefox and Safari behavior of the worker CSP and the camera permission is not tested yet.
 
 ## Project layout
 

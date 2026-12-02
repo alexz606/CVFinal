@@ -26,8 +26,11 @@ export async function startServer(root) {
 
 export const HAS_APP = existsSync(path.join(PUBLIC, 'index.html'));
 export const pageExists = (name) => existsSync(path.join(PUBLIC, name));
-export const AXE_PATH = process.env.AXE_JS
-  || '/tmp/claude-0/-home-user-CVFinal/1e956042-6aaf-5d5f-823d-fdd8b3a630c9/scratchpad/npm-axe/node_modules/axe-core/axe.min.js';
+/** axe-core path comes ONLY from the AXE_JS environment variable (e.g. node_modules/axe-core/axe.min.js). */
+export const AXE_PATH = process.env.AXE_JS || null;
+export const HAS_AXE = !!AXE_PATH && existsSync(AXE_PATH);
+export const AXE_SKIP_NOTE = 'SKIPPED: set AXE_JS to the path of axe-core/axe.min.js to run axe checks';
+let axeNoted = false;
 
 /** Launch Chromium. opts.fakeCamera adds the fake media-stream flags (verified 640x480 frames). */
 export async function launchChromium({ fakeCamera = false } = {}) {
@@ -69,10 +72,11 @@ export async function openApp({ fakeCamera = false, contextOptions = {}, path: p
 }
 
 /** Make axe-core available on every page of the context (init scripts are not subject to the page CSP). */
-export async function withAxe(context) { if (existsSync(AXE_PATH)) await context.addInitScript({ path: AXE_PATH }); }
+export async function withAxe(context) { if (HAS_AXE) await context.addInitScript({ path: AXE_PATH }); }
 
 /** axe-core scan of the current page state. Returns serious/critical violations (id + first targets). */
 export async function axeSeriousViolations(page) {
+  if (!HAS_AXE) { if (!axeNoted) { axeNoted = true; console.log(`# ${AXE_SKIP_NOTE}`); } return []; }
   // axe is injected with context.addInitScript (see withAxe): addScriptTag would be blocked by the page CSP.
   if (!(await page.evaluate(() => !!window.axe))) throw new Error('axe not loaded: call withAxe(context) before navigating');
   const res = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));

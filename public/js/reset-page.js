@@ -21,13 +21,17 @@ function setGlyph(kind) {
   glyph.append(p);
 }
 function say(text) { status.textContent = ''; setTimeout(() => { status.textContent = text; }, 30); }
-function show(kind, t, b, buttons) {
+function show(kind, t, b, buttons, speak = 'status') {
   setGlyph(kind);
   title.textContent = t; body.textContent = b;
   working.hidden = true; bar.hidden = true; saved.hidden = true;
   actions.replaceChildren(...buttons);
   document.title = `${t} — Color Palette Extractor`;
   title.focus();
+  setTimeout(() => {                         // rule 0.2.2: focus first, body text about 150 ms later
+    const r = $(speak === 'alert' ? 'reset-alert' : 'reset-status');
+    r.textContent = ''; setTimeout(() => { r.textContent = b; }, 30);
+  }, 150);
 }
 function link(text, href, primary) {
   const a = document.createElement('a');
@@ -61,13 +65,13 @@ async function doReset() {
     await resetAppData({
       onBlocked: () => show('warning', 'Close other tabs to finish',
         'Another tab has this app open. Close it and the reset will finish by itself.',
-        [btn('Try again', true, doReset), link('Back to the app', 'index.html', false)]),
+        [btn('Try again', true, doReset), link('Back to the app', 'index.html', false)], 'alert'),
     });
     show('success', 'App data reset', "Everything saved in this browser was removed. You're starting fresh.",
       [link('Start fresh', 'index.html', true)]);
   } catch {
     show('error', "Couldn't reset app data", "Your browser didn't allow it. Clear this site's data in your browser settings, then reload.",
-      [btn('Reload page', true, () => location.reload())]);
+      [btn('Reload page', true, () => location.reload())], 'alert');
   }
 }
 

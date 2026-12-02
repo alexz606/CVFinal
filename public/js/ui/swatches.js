@@ -1,5 +1,5 @@
 // Palette list (swatch buttons), share bar and copy feedback (D1, D3, D4, D6). Used by the result and the entry dialog.
-import { formatColor } from '../color/color.js';
+import { formatColor, sharePercents } from '../color/color.js';
 import { el, cap } from './dom.js';
 import { announce } from './announce.js';
 import { S } from './strings.js';
@@ -11,9 +11,10 @@ export const valueOf = (color, format) => formatColor(color.rgb, format);
 export function renderPalette({ list, bar, colors, format }) {
   list.replaceChildren();
   bar.replaceChildren();
+  const pcts = sharePercents(colors);   // largest remainder: always totals 100 (Iris)
   colors.forEach((c, i) => {
     const value = valueOf(c, format);
-    const pct = Math.round(c.share * 100);
+    const pct = pcts[i];
     const name = cap(c.name);
     const label = `${name}, ${value}, ${pct}%${format === 'hex' ? '' : `, hex ${c.hex}`}. Copy as ${FORMAT_LABEL[format]}.`;
     const badge = el('span', { class: 'badge-copied', 'aria-hidden': 'true', hidden: true });
@@ -58,12 +59,18 @@ async function copySwatch(btn, li, badge, value) {
 /** D6: the value as selected text in a small popover; focus carries the message. */
 export function showPopover(anchor, text, returnFocus) {
   anchor.querySelector('.popover')?.remove();
-  const sel = el('span', { class: 'popover__value', tabindex: '-1', text });
-  const pop = el('div', { class: 'popover surface' }, sel, el('span', { class: 'popover__hint', text: S.clipboardBlocked }));
+  const hintId = `pop-hint-${Date.now()}`;
+  const sel = el('span', { class: 'popover__value', tabindex: '-1', 'aria-describedby': hintId, text });
+  const pop = el('div', { class: 'popover surface', role: 'group', 'aria-label': 'Copy manually' }, sel, el('span', { class: 'popover__hint', id: hintId, text: S.clipboardBlocked }));
   anchor.append(pop);
+  let escaping = false;
   const close = () => { pop.remove(); };
-  sel.addEventListener('blur', close);
-  sel.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); returnFocus?.focus(); } });
+  sel.addEventListener('blur', () => { if (!escaping) close(); });
+  sel.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault(); e.stopPropagation(); escaping = true;       // do not let Esc also close an open dialog
+    close(); if (returnFocus) returnFocus.focus();
+  });
   sel.focus();
   const r = document.createRange(); r.selectNodeContents(sel);
   const s = getSelection(); s.removeAllRanges(); s.addRange(r);

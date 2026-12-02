@@ -93,13 +93,16 @@ export function createSettings({ db, state, onFormatChange, onImported, showS1 }
       const added = Math.max(0, state.countEntries() - before);
       const already = Math.max(0, res.photos - added);
       ioLine.hidden = true;
-      const text = `Added ${plural(added, 'photo')} to your library.${already ? ` ${already} ${already === 1 ? 'was' : 'were'} already here.` : ''}`;
+      const skipped = res.skipped || 0;
+      const text = `Added ${plural(added, 'photo')} to your library.${already ? ` ${already} ${already === 1 ? 'was' : 'were'} already here.` : ''}${skipped ? ` ${skipped} ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`;
       $('#io-note-text').textContent = text; ioNote.hidden = false;
       announce(text, 'status');
     } catch (e) {
       ioLine.hidden = true;
       if (e && e.code === 'S1') { showS1(); return; }
-      ioBad.hidden = false; $('#io-bad-choose').focus(); alertAfterFocus("That file isn't a library backup.");
+      const msg = e && e.code === 'TOO_LARGE' ? S.importTooLarge : S.importBad;
+      $('#io-bad-text').textContent = msg;
+      ioBad.hidden = false; $('#io-bad-choose').focus(); alertAfterFocus(msg);
     }
   }
   const choose = () => pickFile('application/json,.json', importFile);

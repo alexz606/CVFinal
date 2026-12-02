@@ -3,7 +3,7 @@
 import { $, el, sleep } from './dom.js';
 
 const stack = [];       // open modal dialogs, topmost last
-let toastTimers = new WeakMap();
+const timers = new Set();
 
 function top() {
   while (stack.length && !stack[stack.length - 1].open) stack.pop();
@@ -29,10 +29,17 @@ function region(kind) {
 export function announce(text, kind = 'status') {
   const r = region(kind);
   r.textContent = '';
-  setTimeout(() => { r.textContent = text; }, 30);
+  const t = setTimeout(() => { timers.delete(t); r.textContent = text; }, 30);
+  timers.add(t);
+}
+/** Drop every status/alert still queued and empty the live regions (D-010 F2: focus moved to the heading). */
+export function cancelAnnouncements() {
+  for (const t of timers) clearTimeout(t);
+  timers.clear();
+  document.querySelectorAll('[data-live]').forEach((r) => { r.textContent = ''; });
 }
 /** Rule 0.2.2: focus has moved to a button; write the alert about 150 ms later. */
-export function alertAfterFocus(text) { setTimeout(() => announce(text, 'alert'), 150); }
+export function alertAfterFocus(text) { const t = setTimeout(() => { timers.delete(t); announce(text, 'alert'); }, 150); timers.add(t); }
 
 /** In-flow toast (never fixed, never focusable). Visual only unless `say` is given. */
 export function toast(text, { say, ms = 5000 } = {}) {

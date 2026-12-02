@@ -4,6 +4,8 @@ Owner: Wren. Revision 2 (after Noor's review E1–E4 and decisions D-005, D-007)
 `public/how-it-works.html` and `public/resources.html` (D-001 C6). Milo builds the HTML from this; Sable styles it.
 Sentence case. Plain words. Where the pages are linked from the app: `docs/design/flow-and-states.md` §12.
 
+Changes after build review (revision 3): the static 404 page (D-010 F10) shares this frame; its copy is in `flow-and-states.md` §16. Nothing else changed here.
+
 Changes after review: E1 back link (frame), E2 link text and lists (Resources), E3 footer nav and lists instead of
 tables (frame, Resources structure), E4 duplicate sentence removed and Settings sentence added (How it works),
 D-005 license wording (Samples), D-005 static lists (structure notes), D-007 reset link goes to `reset.html`

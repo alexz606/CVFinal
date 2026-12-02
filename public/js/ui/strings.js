@@ -63,6 +63,8 @@ export const S = {
   persistGranted: 'Your browser will keep this library.',
   persistUnknown: 'Your browser may clear this library if space runs low.',
   storageNA: "Storage details aren't available in this browser.",
+  importTooLarge: 'That file is too large to import.',
+  importBad: "That file isn't a library backup.",
   backupSaved: 'Backup saved.',
   preparingBackup: 'Preparing your backup…',
   importing: 'Adding photos from your backup…',

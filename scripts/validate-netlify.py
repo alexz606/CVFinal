@@ -29,7 +29,8 @@ PAGE_CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-sr
 WORKER_CSP = ("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-src 'self' data:; "
               "object-src 'none'; base-uri 'none'")
 PAGE_PATHS = {"/", "/index.html", "/how-it-works", "/how-it-works.html", "/how-it-works/",
-              "/resources", "/resources.html", "/resources/", "/reset", "/reset.html", "/reset/"}
+              "/resources", "/resources.html", "/resources/", "/reset", "/reset.html", "/reset/",
+              "/404.html"}  # 404.html: D-010 (F10), the static page Netlify serves for unknown paths
 SHARED = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
           "Permissions-Policy": "camera=(self), microphone=(), geolocation=()"}
 OPENCV_DIR = "/vendor/opencv/4.13.0/*"
@@ -76,6 +77,7 @@ page_paths = {f for f, v in csp_rules if v == PAGE_CSP}
 worker_paths = {f for f, v in csp_rules if v == WORKER_CSP}
 for f, v in csp_rules:
     if v not in (PAGE_CSP, WORKER_CSP): err(f"{f}: CSP does not match Vera's page or worker string (docs/security.md)")
+if "/404.html" not in page_paths: err("/404.html must carry the page CSP (D-010, F10): unknown paths are served from it")
 if page_paths != PAGE_PATHS: err(f"page CSP paths differ: missing {sorted(PAGE_PATHS - page_paths)}, extra {sorted(page_paths - PAGE_PATHS)}")
 if worker_paths != {"/worker.js"}: err(f"worker CSP must be on exactly /worker.js, found {sorted(worker_paths)}")
 
