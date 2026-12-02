@@ -175,3 +175,43 @@ under reduced motion, dialog scroll at 320 px) go to Sable after her first pass.
 - Import (Vera F8/F9, Quinn): the stricter `importLibrary` is accepted. `TOO_LARGE` gets its own copy, "That file is too
   large to import." Wren adds it to the copy deck, and Milo shows "skipped" counts if above 0.
 - Share percentages (Iris): the UI uses `sharePercents()` (largest remainder), so the numbers always total 100 %.
+
+## D-011 — Last review items (2026-12-02)
+- G1 (Noor, Low): accepted for the next iteration, not blocking. U2 should not take focus. Use the status channel,
+  with Reload reachable as the banner's first Tab stop. Owners: Wren (spec §9), then Milo. It only appears when a newer
+  version opens in another tab.
+- Import skipped count (Tess): count per entry (a photo and its palette = 1 skipped item), because the copy says
+  "photos". Follow-up for Quinn (`importLibrary` return value) and Tess (test expectation). Today a skipped pair shows
+  as "2 skipped".
+- Follow-ups, not blocking: G2 (`cancelAnnouncements()` at the start of `trayError`, Milo), a 3-banner "{n} more" E2E
+  test (Tess), the stale "default path" line in `tests/a11y/README.md` (Noor), and the scratch-script paths cited in
+  three review docs in `docs/design/`, which are not in the repo (Sable/Noor).
+
+## Gate 1 — Design: PASSED (2026-12-02)
+Flow spec revision 3 (Wren), tokens and visual spec (Sable), palette finishing (Iris). Accessibility reviews of both by
+Noor (`a11y-review-wren.md`, `a11y-review-sable.md`); all High and Medium items fixed.
+
+## Gate 2 — Build: PASSED (2026-12-02)
+Upload, camera or sample → palette → saved → visible after reload, all in Chromium against the real opencv.js 4.13.0
+(Milo `check.mjs` 17/17 + `check2.mjs` 18/18; Tess E2E). Peer reviews: Arlo → Remy (Mat cleanup, limits), Iris →
+Remy (quality), Tess → Quinn (db), Vera → Arlo (worker/client), Noor → Wren and → Sable.
+
+## Gate 3 — Test: PASSED (2026-12-02)
+Orchestrator's own run, `AXE_JS=<axe-core 4.10.3> npm test`, exit 0: unit 13/13; harness all PASS (worker 23 checks,
+db harness, opencv harness incl. heap flat over 20 runs plus leak control, csp-probe); E2E 45/45 (0 skipped, 0 todo);
+a11y 124/124 (axe matrix 60, behaviour 56, dialogs 8). This matches Tess's two identical runs. Vera: 52/52, 0 CSP
+violations, 0 off-origin requests. Noor: axe 0 violations in 60 page-state runs. Iris: shares total 100 %, labels
+≥ 4.5:1.
+Not covered: real screen readers, Firefox/Safari, live camera hardware, a real quota-full S1 in the UI.
+
+## Gate 4 — Deploy readiness: PASSED LOCALLY, production UNVERIFIED (2026-12-02)
+`scripts/validate-netlify.py` OK. `scripts/serve-local.mjs` applies `netlify.toml`: each page path has one page CSP
+with no `unsafe-eval`; `/worker.js` has one worker CSP; opencv.js 200, 10,964,323 B, `immutable`; `/nope` 404 with
+the page CSP. Kit's `post-deploy-check.mjs` against localhost: ALL CHECKS PASSED.
+UNVERIFIED (there is no Netlify site or account here): the production URL check, Netlify header merging and 404 headers,
+compression of opencv.js, pretty URLs and trailing slashes.
+
+## Gate 5 — Retro: PASSED (2026-12-02)
+Sage turned 9 lessons into skill rules across 17 skills and fixed the docs/knowledge items (D-002, D-003, D-004, Iris
+contrast, Sable tokens, Arlo limits). `verify-all.sh` 23/23 including the 3 OpenCV examples in Chromium;
+`check_team.py` TEAM OK.
