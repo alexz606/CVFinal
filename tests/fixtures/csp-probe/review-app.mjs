@@ -27,7 +27,7 @@ function rawHead(p) {
 }
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 const files = walk(path.join(root, 'public')).map((f) => '/' + path.relative(path.join(root, 'public'), f));
-const pages = ['/', '/index.html', '/how-it-works.html', '/resources.html', '/reset.html', '/how-it-works', '/resources', '/reset'];
+const pages = ['/', '/index.html', '/how-it-works.html', '/resources.html', '/reset.html', '/how-it-works', '/resources', '/reset', '/404.html'];
 let bad = [];
 for (const p of [...new Set([...pages, ...files])]) {
   const { status, h } = await rawHead(p);
@@ -169,7 +169,8 @@ for (const [label, content] of [
   const r = await page.evaluate(async ({ content }) => {
     try { const res = await window.__app.db.importLibrary(new Blob([content])); return { ok: true, res }; } catch (e) { return { ok: false, code: e.code, name: e.name, msg: e.message }; }
   }, { content });
-  check(`import rejects: ${label}`, !r.ok, JSON.stringify(r));
+  const partial = label === 'photo without blobs' || label === 'photo is a string';   // hardened import skips bad entries instead of throwing
+  check(partial ? `import skips: ${label} (nothing stored)` : `import rejects: ${label}`, partial ? (r.ok && r.res.photos === 0 && r.res.skipped >= 1) : !r.ok, JSON.stringify(r));
 }
 // settings values imported as garbage
 const gar = JSON.parse(JSON.stringify(exp)); gar.photos = []; gar.palettes = []; gar.settings = [{ key: 'k', value: '<x>' }, { key: 'colorFormat', value: { a: 1 } }];

@@ -134,3 +134,27 @@ Findings
 UNVERIFIED (needs a real browser or a real deploy): Firefox and Safari worker CSP and camera behavior; how Netlify
 merges the `/*` header rule with the explicit-path CSP rules (F10 command settles it); iOS Safari `getUserMedia`
 under `Permissions-Policy: camera=(self)`.
+
+### Re-check after the fix round (Vera)
+
+Driver `tests/fixtures/csp-probe/review-app.mjs` against `node scripts/serve-local.mjs --port 8093`:
+**52 of 52 checks pass** (38 earlier plus 14 new/updated). F8, F9 and F10 are closed.
+
+- F8/F9 import: a mixed file (1 valid photo; photo with numeric id and object name; photo with a non-blob; a string; an
+  orphan palette; a palette with `<img onerror>` as hex; settings `k:'<x>'`, `__proto__`, `evil`) through the real UI:
+  only the valid entry was stored, the note reads "Added 1 photo. 5 skipped because they couldn't be read." as plain
+  text (no markup in the note, 0 alerts), bad/unknown settings were not stored, a 201 MB blob is rejected with
+  `TOO_LARGE`. Previous "reject" cases for a photo without blobs or a string photo now skip the entry instead of
+  throwing (the intended new behavior); not-JSON, wrong format and non-array `photos` still reject.
+- F10 404: `/404.html` (200), `/nope` and `/nope/deeper.js` (404) each carry exactly one page CSP (no `unsafe-eval`,
+  `frame-ancestors 'none'`), nosniff, Referrer-Policy and Permissions-Policy. The 404 page has no `<script>`, no inline
+  style or handlers, 0 violations, its meta CSP equals the header CSP minus `frame-ancestors` (a meta CSP cannot carry
+  that directive), no off-origin requests, and a hostile path (`/<img onerror>`) is not reflected.
+- `?test` hook: `window.__app` exists only with `?test` (not with `?jobTimeoutMs=1&debug=1&__app=1` or `?testing`);
+  `?test&jobTimeoutMs=1` only shortens the job watchdog (the job ended with E2, as designed); junk values are ignored.
+  Exposure is same-origin only and needs no secret; there is no way to reach it from another site because there is no
+  XSS sink (section 6).
+- UNVERIFIED on Netlify: Netlify applies header rules by the requested path, so a missing path such as `/nope` will
+  probably not match the `/404.html` rule and gets only the `/*` headers; the meta CSP in `404.html` then carries the
+  policy (this is why Milo's meta tag matters, keep it). Check after deploy:
+  `curl -sI https://SITE/nope | grep -i -E 'HTTP|x-content|referrer|permissions|content-security'`.

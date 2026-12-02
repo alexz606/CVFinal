@@ -2,10 +2,15 @@
 // Each check prints PASS / FAIL / INFO with the evidence. No screen reader is involved: announcements are the text
 // written to live regions (recorded with timestamps) plus focus changes, which is what a screen reader receives.
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { HAS_AXE, AXE_SKIP_NOTE } from '../e2e/helpers.mjs';
+if (!HAS_AXE) console.log(AXE_SKIP_NOTE);
 import { startServer, launchChromium, newPage, waitD1 } from './lib.mjs';
 
-const out = process.argv[2] || '/tmp/behavior.json';
+const out = process.argv[2] || path.join(os.tmpdir(), 'behavior.json');
 const R = [];
+const NOT_PHOTO = path.join(os.tmpdir(), 'not-a-photo.txt');
 const log = (id, status, msg, data) => { R.push({ id, status, msg, data }); console.log(`${status.padEnd(5)} ${id}: ${msg}`); if (data !== undefined && status !== 'PASS') console.log('      ', JSON.stringify(data).slice(0, 900)); };
 const server = await startServer();
 const browser = await launchChromium();
@@ -134,9 +139,9 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
 {
   const { context, page } = await newPage(browser, server, 'light');
   await page.waitForSelector('#library-empty:not([hidden])');
-  fs.writeFileSync('/tmp/not-a-photo.txt', 'hello');
+  fs.writeFileSync(NOT_PHOTO, 'hello');
   const t = await now(page);
-  await page.getByTestId('add-upload').setInputFiles('/tmp/not-a-photo.txt');
+  await page.getByTestId('add-upload').setInputFiles(NOT_PHOTO);
   await page.waitForTimeout(900);
   const s = await logSince(page, t);
   const alerts = s.filter((x) => x.kind === 'live' && x.role === 'alert');

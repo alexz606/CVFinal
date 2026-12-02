@@ -1,5 +1,9 @@
 // axe + focus checks for dialogs that are hard to trigger naturally (S1 library full, camera C1/C4, U2 banner look).
 // They are opened directly with showModal(); content and styles are the real ones. Usage: node tests/a11y/dialogs.mjs
+import os from 'node:os';
+import path from 'node:path';
+import { HAS_AXE, AXE_SKIP_NOTE } from '../e2e/helpers.mjs';
+if (!HAS_AXE) console.log(AXE_SKIP_NOTE);
 import { startServer, launchChromium, newPage, axe } from './lib.mjs';
 const server = await startServer(); const browser = await launchChromium();
 for (const mode of ['light', 'dark', 'forced', 'w320']) {

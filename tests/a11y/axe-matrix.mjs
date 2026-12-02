@@ -1,9 +1,13 @@
 // axe-core (wcag2a/aa, 21a/aa, 22aa) over every page and key state, in 6 modes.
 // Usage: node tests/a11y/axe-matrix.mjs [out.json] [mode,mode,...]
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { HAS_AXE, AXE_SKIP_NOTE } from '../e2e/helpers.mjs';
+if (!HAS_AXE) console.log(AXE_SKIP_NOTE);
 import { startServer, launchChromium, MODES, newPage, axe, waitD1 } from './lib.mjs';
 
-const out = process.argv[2] || '/tmp/axe-matrix.json';
+const out = process.argv[2] || path.join(os.tmpdir(), 'axe-matrix.json');
 const modes = (process.argv[3] || Object.keys(MODES).join(',')).split(',');
 const server = await startServer();
 const browser = await launchChromium();

@@ -159,7 +159,7 @@ test('real quota failure surfaces as DbError S1', async (t) => {
 const SEED = `(async () => {
   const db = await import('/js/db.js');
   return db.savePhotoWithPalette({ name: 'seed', createdAt: 5, original: new Blob(['o'], { type: 'image/jpeg' }),
-    result: new Blob(['r'], { type: 'image/png' }), thumb: new Blob(['t'], { type: 'image/jpeg' }), colors: [{ hex: '#112233', share: 1 }], k: 3 });
+    result: new Blob(['r'], { type: 'image/png' }), thumb: new Blob(['t'], { type: 'image/jpeg' }), colors: [{ hex: '#112233', rgb: [17, 34, 51], share: 1 }], k: 3 });
 })()`;
 
 test('regression: resetAppData while a connection is still opening does not hang or leave a connection', async () => {
@@ -205,7 +205,7 @@ test('regression: import with a conflicting palette id for the same photo succee
       const db = await import('/js/db.js');
       const doc = JSON.parse(await (await db.exportLibrary()).text());
       doc.palettes[0].id = 'other-palette-id';           // same photoId, different palette id -> unique index conflict
-      doc.palettes[0].colors = [{ hex: '#abcdef', share: 1 }];
+      doc.palettes[0].colors = [{ hex: '#abcdef', rgb: [171, 205, 239], share: 1 }];
       const r = await db.importLibrary(new Blob([JSON.stringify(doc)], { type: 'application/json' }));
       const list = await db.listEntries();
       const raw = await new Promise((res, rej) => {
@@ -214,7 +214,7 @@ test('regression: import with a conflicting palette id for the same photo succee
       });
       return { r, n: list.length, hex: list[0].colors[0].hex, palettes: raw };
     });
-    assert.deepEqual(out, { r: { photos: 1, palettes: 1 }, n: 1, hex: '#abcdef', palettes: 1 });
+    assert.deepEqual(out, { r: { photos: 1, palettes: 1, skipped: 0 }, n: 1, hex: '#abcdef', palettes: 1 });
   } finally { await context.close(); }
 });
 
@@ -232,6 +232,6 @@ test('restoreEntry: delete then restore brings back the same id, Blobs and palet
       const again = await db.getEntry(id);
       return { gone, back, name: again.name, colors: again.colors, orig: await again.original.text(), n: (await db.listEntries()).length };
     }, id);
-    assert.deepEqual(out, { gone: 0, back: id, name: 'seed', colors: [{ hex: '#112233', share: 1 }], orig: 'o', n: 1 });
+    assert.deepEqual(out, { gone: 0, back: id, name: 'seed', colors: [{ hex: '#112233', rgb: [17, 34, 51], share: 1 }], orig: 'o', n: 1 });
   } finally { await context.close(); }
 });

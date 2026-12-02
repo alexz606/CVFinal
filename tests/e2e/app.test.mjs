@@ -121,7 +121,49 @@ T('E1: opencv.js 404 -> engine error banner with Try again; unblock + Try again 
   } finally { await browser.close(); await server.close(); }
 });
 
-test('E2 through the app UI (needs a hook, see Needs from; the E2 mechanism itself is covered in engine.test.mjs)', { todo: 'needs an app-level watchdog hook, e.g. ?test&jobTimeoutMs=1' }, () => {});
+T('E2 through the app: ?test&jobTimeoutMs=1 -> "That took too long" + Try again -> engine ready again', async () => withApp({ path: '?jobTimeoutMs=1' }, async ({ page }) => {
+  await tid(page, 'sample-fruits').click();
+  const title = page.getByText('That took too long').first();
+  await title.waitFor({ timeout: 30000 });
+  assert.match(await tid(page, 'tray').innerText(), /Try again, or use a smaller photo/);
+  const retry = tid(page, 'tray').getByRole('button', { name: /^try again$/i });
+  await retry.click();
+  // the watchdog (1 ms) fires again for the retried job, but the engine must come back each time: wait for the state, not a timeout
+  await page.waitForFunction(() => document.querySelector('[data-testid=engine-status]')?.dataset.state === 'ready', null, { timeout: 30000 });
+  assert.equal(await page.evaluate(() => window.__app.vision.state), 'ready');
+}));
+
+T('swatch percentages add up to exactly 100 for both samples', async () => withApp({}, async ({ page }) => {
+  const sum = () => page.evaluate(() => [...document.querySelectorAll('#result-swatches .swatch__share')].map((e) => parseInt(e.textContent, 10)).reduce((a, b) => a + b, 0));
+  await tid(page, 'sample-fruits').click();
+  await tid(page, 'palette').waitFor(PALETTE_WAIT);
+  assert.equal(await sum(), 100, 'fruits');
+  await tid(page, 'add-upload').setInputFiles(path.join(SAMPLES, 'baboon.jpg'));
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=library-item]').length === 2, null, PALETTE_WAIT);
+  assert.equal(await sum(), 100, 'baboon');
+}));
+
+T('hostile import file: valid photo is added, broken ones are reported as skipped in the UI', async () => withApp({}, async ({ page }) => {
+  await tid(page, 'sample-fruits').click();
+  await tid(page, 'library-item').first().waitFor(PALETTE_WAIT);
+  const json = await page.evaluate(async () => {
+    const doc = JSON.parse(await (await window.__app.db.exportLibrary()).text());
+    const good = structuredClone(doc.photos[0]); const goodPal = structuredClone(doc.palettes[0]);
+    good.id = crypto.randomUUID(); goodPal.id = crypto.randomUUID(); goodPal.photoId = good.id; good.name = 'copy';
+    const bad = { ...structuredClone(doc.photos[0]), id: crypto.randomUUID(), original: 12345, name: '<img src=x onerror=alert(1)>' };
+    const badPal = { ...structuredClone(doc.palettes[0]), id: crypto.randomUUID(), photoId: bad.id, colors: 'nope' };
+    doc.photos.push(good, bad); doc.palettes.push(goodPal, badPal);
+    return JSON.stringify(doc);
+  });
+  await tid(page, 'settings-open').click();
+  await tid(page, 'settings').waitFor();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#import-btn').click()]);
+  await chooser.setFiles({ name: 'hostile.json', mimeType: 'application/json', buffer: Buffer.from(json) });
+  const note = page.locator('#io-note-text');
+  await page.waitForFunction(() => /skipped/i.test(document.querySelector('#io-note-text')?.textContent || ''), null, { timeout: 15000 });
+  assert.match(await note.innerText(), /Added 1 photo\..*1 skipped/i);
+  assert.equal(await page.evaluate(() => window.__xss === true), false);
+}));
 
 T('leak: 20 jobs through window.__app.vision keep per-job time flat', async () => withApp({}, async ({ page }) => {
   const out = await page.evaluate(async () => {
@@ -137,6 +179,14 @@ T('leak: 20 jobs through window.__app.vision keep per-job time flat', async () =
   });
   const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   assert.ok(avg(out.slice(-5)) < avg(out.slice(1, 6)) * 2 + 50, `ms ${out.map((x) => x.toFixed(0))}`);
+}));
+
+T('404: unknown paths answer 404 and every error page carries the page CSP; /404.html itself has it too', async () => withApp({}, async ({ server }) => {
+  for (const [p, status] of [['404.html', 200], ['definitely-missing', 404], ['js/missing.js', 404]]) {
+    const r = await fetch(server.url + p);
+    assert.equal(r.status, status, p);
+    assert.match(r.headers.get('content-security-policy') || '', /default-src 'self'/, `${p} has a CSP`);
+  }
 }));
 
 T('privacy and CSP: a full sample flow makes zero off-origin requests, zero CSP violations, no console errors', async () => withApp({}, async ({ page, diagnostics }) => {
