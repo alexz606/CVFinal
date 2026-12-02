@@ -54,7 +54,7 @@ let ok = false;
 try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log(`[pageerror] ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error') console.log(`[console.error] ${m.text()}`); });
+  page.on('console', (m) => console.log(`[console.${m.type()}] ${m.text()}`));
   await page.goto(`${base}/index.html`);
   const result = await page.waitForFunction(() => window.__result, null, { timeout: 300000 }).then((h) => h.jsonValue());
   for (const line of result.log) console.log(line);

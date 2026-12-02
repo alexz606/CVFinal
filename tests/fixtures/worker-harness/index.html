@@ -1,0 +1,162 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Worker harness (C1)</title>
+<script type="module">
+// Exercises public/worker.js + public/js/vision-client.js against the real opencv.js 4.13.0.
+// Run: node tests/fixtures/worker-harness/run.mjs   (mounts are described there)
+import { createVisionClient, VisionError } from '/real/js/vision-client.js';
+
+const log = []; const say = (s) => { log.push(s); console.log(s); };
+const checks = [];
+const check = (name, cond, detail = '') => { checks.push({ name, ok: !!cond }); say(`${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); };
+const f1 = (n) => n.toFixed(1);
+
+const blobs = {};
+async function bitmapOf(url) {
+  blobs[url] ??= await (await fetch(url)).blob();
+  return createImageBitmap(blobs[url]);
+}
+async function settle(p) {
+  const t0 = performance.now();
+  try { return { value: await p, ms: performance.now() - t0 }; }
+  catch (error) { return { error, ms: performance.now() - t0 }; }
+}
+function watchMainThread() {
+  let ticks = 0, maxGap = 0, last = performance.now(), frames = 0, longTasks = 0, longest = 0, raf = 0, on = true;
+  const iv = setInterval(() => { const n = performance.now(); maxGap = Math.max(maxGap, n - last); last = n; ticks++; }, 10);
+  const po = new PerformanceObserver((l) => { for (const e of l.getEntries()) { longTasks++; longest = Math.max(longest, e.duration); } });
+  try { po.observe({ type: 'longtask' }); } catch {}
+  const loop = () => { frames++; if (on) raf = requestAnimationFrame(loop); }; raf = requestAnimationFrame(loop);
+  return () => { on = false; clearInterval(iv); cancelAnimationFrame(raf); po.disconnect(); return { ticks, maxGap, frames, longTasks, longest }; };
+}
+const states = (client) => { const seen = []; client.onStatus((s) => seen.push(s.state)); return seen; };
+
+try {
+  // ---- T1 ready time + main thread responsiveness while opencv.js loads; T2 job queued before ready -------
+  const stop = watchMainThread();
+  const t0 = performance.now();
+  const c = createVisionClient({ workerUrl: '/real/worker.js' });
+  const seen = states(c);
+  const bmp = await bitmapOf('/fixtures/navy-orange-70-30.png');
+  const early = c.extract(bmp, { k: 2 });                         // queued while loading
+  const transferredAfterSend = () => bmp.width;
+  const r = await settle(c.ready);
+  const mt = stop();
+  check('T1 ready arrives', r.value && r.value.state === 'ready',
+    `readyMs=${f1(r.value?.readyMs ?? -1)} (client-measured), wall=${f1(performance.now() - t0)} ms, version=${r.value?.version}`);
+  check('T1 main thread responsive during load', mt.maxGap < 100 && mt.longTasks === 0,
+    `setInterval(10ms) ticks=${mt.ticks}, max gap=${f1(mt.maxGap)} ms, rAF frames=${mt.frames}, long tasks=${mt.longTasks} (longest ${f1(mt.longest)} ms)`);
+  const e = await settle(early);
+  const p = e.value?.palette || [];
+  check('T2 queued extract round-trips (real palette.js)', p.length === 2 && p[0].hex && Math.abs(p[0].share - 0.7) < 0.03,
+    p.map((x) => `${x.hex} ${(x.share * 100).toFixed(1)}%`).join(', ') + ` in ${f1(e.ms)} ms incl. wait; worker timings ${JSON.stringify(e.value?.timings, (k, v) => typeof v === 'number' ? Math.round(v * 10) / 10 : v)}`);
+  check('T2 bitmap was transferred (sender width 0)', transferredAfterSend() === 0, `bmp.width after send=${bmp.width}`);
+  const q = e.value?.quantized;
+  check('T2 quantized buffer transferred back', q && q.buffer.byteLength === q.width * q.height * 4 && q.data.length === q.buffer.byteLength,
+    `${q?.width}x${q?.height}, ${q?.buffer.byteLength} bytes`);
+  check('T1 status sequence', seen.join('>') === 'loading>ready', seen.join('>'));
+
+  // ---- T3 three jobs submitted at once run one at a time, in order ----------------------------------------
+  const stages = [];
+  const bms = [];
+  for (const n of ['four-quadrants', 'three-bands-rgb', 'solid-gray']) bms.push(await bitmapOf(`/fixtures/${n}.png`));
+  const three = await Promise.all(bms.map((bm, i) =>
+    settle(c.extract(bm, { k: [4, 3, 6][i], onProgress: (s) => stages.push(`${i}:${s}`) }))));
+  check('T3 three concurrent submissions all resolve', three.every((x) => x.value),
+    three.map((x) => x.value ? `${x.value.palette.length} colours ${f1(x.value.timings.total)} ms` : x.error.code).join(' | '));
+  check('T3 progress stages serialized', stages.join(',') === '0:decode,0:cluster,0:done,1:decode,1:cluster,1:done,2:decode,2:cluster,2:done', stages.join(','));
+  c.terminate();
+
+  // ---- T4 heap flat over 20 real jobs (+ positive control that leaks 1 MiB/job) ----------------------------
+  async function twenty(url) {
+    const cl = createVisionClient({ workerUrl: url });
+    await cl.ready;
+    const rows = [];
+    for (let i = 0; i < 20; i++) {
+      const res = await cl.extract(await bitmapOf('/real/samples/fruits.jpg'), { k: 6 });
+      rows.push(res.timings);
+    }
+    cl.terminate();
+    return rows;
+  }
+  const real = await twenty('/real/leak-worker.js');
+  const leak = await twenty('/real/leak-worker.js?leak=1');
+  const MiB = (b) => (b / 1048576).toFixed(2);
+  const growth = (rows, from) => rows[19].brk - rows[from].brk;
+  const ms = real.map((t) => t.total).sort((a, b) => a - b);
+  check('T4 heap flat over 20 jobs (real palette.js, fruits.jpg 512x480, K=6)',
+    growth(real, 1) === 0 && real.every((t) => t.heapBytes === real[0].heapBytes),
+    `brk job1=${MiB(real[0].brk)} MiB job2=${MiB(real[1].brk)} job20=${MiB(real[19].brk)} MiB (growth after warm-up ${growth(real, 1)} B); ` +
+    `wasm heap ${MiB(real[0].heapBytes)}→${MiB(real[19].heapBytes)} MiB; embind instances ${real[0].instances}→${real[19].instances}; ` +
+    `job ms median=${f1(ms[10])} max=${f1(ms[19])}`);
+  check('T4 positive control: a 1 MiB/job leak is visible to the probe', growth(leak, 1) >= 15 * 1048576,
+    `brk growth jobs 2→20 = ${MiB(growth(leak, 1))} MiB; embind instances ${leak[0].instances}→${leak[19].instances}`);
+
+  // ---- T5 stuck job -> watchdog E2 -> terminate + respawn, next job works ----------------------------------
+  {
+    const cl = createVisionClient({ workerUrl: '/stub/worker.js', jobTimeoutMs: 1500 });
+    const st = states(cl);
+    await cl.ready;
+    const stuck = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png'), { test: 'spin' }));
+    const stop2 = watchMainThread();
+    const after = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png')));
+    const mt2 = stop2();
+    check('T5 stuck job rejects E2 at the watchdog', stuck.error instanceof VisionError && stuck.error.code === 'E2', `${stuck.error?.code} after ${f1(stuck.ms)} ms: ${stuck.error?.message}`);
+    check('T5 worker respawned and answers', after.value?.palette?.[0]?.hex === '#808080' && st.join('>') === 'loading>ready>loading>ready',
+      `states ${st.join('>')}; next job ${f1(after.ms)} ms incl. engine reload; main-thread max gap ${f1(mt2.maxGap)} ms`);
+    cl.terminate();
+  }
+
+  // ---- T6 E3: C++ OOM past the 1 GiB heap, and JS-side OOM; respawn after each ------------------------------
+  {
+    const cl = createVisionClient({ workerUrl: '/stub/worker.js' });
+    const st = states(cl);
+    await cl.ready;
+    const oom = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png'), { test: 'oom' }));
+    const oomJs = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png'), { test: 'oom-js' }));
+    const thr = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png'), { test: 'throw' }));
+    const ok2 = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png')));
+    check('T6 C++ allocation failure -> E3', oom.error?.code === 'E3', `${oom.error?.message} (${f1(oom.ms)} ms)`);
+    check('T6 JS allocation failure -> E3', oomJs.error?.code === 'E3', `${oomJs.error?.message}`);
+    check('T6 ordinary error -> E_PIPELINE, no respawn', thr.error?.code === 'E_PIPELINE', thr.error?.message);
+    check('T6 respawned after each E3, then works', ok2.value && st.join('>') === 'loading>ready>loading>ready>loading>ready', st.join('>'));
+    cl.terminate();
+  }
+
+  // ---- T7 E1: opencv.js missing (404) -----------------------------------------------------------------------
+  {
+    const cl = createVisionClient({ workerUrl: '/missing/worker.js' });
+    const st = states(cl);
+    const job = settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png')));
+    const rd = await settle(cl.ready);
+    const j = await job;
+    check('T7 missing opencv.js -> ready rejects E1', rd.error?.code === 'E1', `${f1(rd.ms)} ms: ${rd.error?.message}`);
+    check('T7 queued job rejects E1, state failed', j.error?.code === 'E1' && cl.state === 'failed' && st.at(-1) === 'failed', st.join('>'));
+    cl.terminate();
+  }
+
+  // ---- T8 E1: opencv.js never arrives -> ready timeout ------------------------------------------------------
+  {
+    const cl = createVisionClient({ workerUrl: '/hang/worker.js', readyTimeoutMs: 2000 });
+    const rd = await settle(cl.ready);
+    check('T8 ready timeout -> E1', rd.error?.code === 'E1' && rd.ms >= 1900, `${f1(rd.ms)} ms: ${rd.error?.message}`);
+    cl.terminate();
+  }
+
+  // ---- T9 restart() after failure (Try again) and a warm second load ----------------------------------------
+  {
+    const cl = createVisionClient({ workerUrl: '/real/worker.js' });
+    const a = await settle(cl.ready);
+    cl.restart();
+    const b = await settle(cl.ready);
+    check('T9 restart() gives a new ready engine', b.value?.state === 'ready', `load #1 readyMs=${f1(a.value.readyMs)}, after restart readyMs=${f1(b.value.readyMs)}`);
+    cl.terminate();
+    const dead = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png')));
+    check('T9 extract after terminate() rejects E1', dead.error?.code === 'E1');
+  }
+
+  window.__result = { ok: checks.every((x) => x.ok), log };
+} catch (err) {
+  window.__result = { ok: false, log: [...log, `exception: ${err && err.stack || err}`] };
+}
+</script>

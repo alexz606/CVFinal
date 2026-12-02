@@ -21,6 +21,10 @@
  * no cv.exceptionFromPtr), with the Wasm heap at its 1 GiB maximum; a failed JS-side allocation throws a
  * RangeError ("Out of memory at ImageData creation."). Both map to E3. Wasm memory never shrinks, so the
  * client respawns this worker after E3.
+ * DANGER (measured): an allocation that needs the heap to grow PAST 1 GiB (e.g. one 16500x16500 RGBA Mat on a
+ * fresh heap) crashes the whole renderer process (tab), with no catchable error: this runtime's
+ * emscripten_resize_heap reports success after capping growth at 1 GiB. So sizes are clamped below before
+ * OpenCV sees them, and the client recycles the worker when the heap passes 512 MiB.
  */
 'use strict';
 
@@ -28,6 +32,9 @@ const OPENCV_URL = 'vendor/opencv/4.13.0/opencv.js';
 const PALETTE_URL = 'js/vision/palette.js';
 const HEAP_MAX_BYTES = 1073741824;        // opencv.js 4.13.0: 128 MiB initial, grows to 1 GiB max
 const DECODE_FACTOR = 2;                  // decode at most 2x the result size; palette.js does the final INTER_AREA
+const DECODE_MAX_SIDE = 4096;             // hard cap: bounds every allocation in a job (peak heap ~200 MB measured worst case)
+const MAX_SIDE_LIMIT = 1024;              // options.maxSide clamp (k-means sample image)
+const RESULT_MAX_SIDE_LIMIT = 2048;       // options.resultMaxSide clamp (quantized image)
 
 const T0 = performance.now();
 let runtimeAborted = null;                // abort reason once Emscripten has aborted (runtime is dead)
@@ -147,15 +154,15 @@ async function runExtract(msg) {
     const o = msg.options || {};
     const options = Object.assign({}, o, {
       k: num(o.k, 1, 32, 6),
-      maxSide: num(o.maxSide, 8, 4096, 256),
-      resultMaxSide: num(o.resultMaxSide, 8, 4096, 512),
+      maxSide: num(o.maxSide, 8, MAX_SIDE_LIMIT, 256),
+      resultMaxSide: num(o.resultMaxSide, 8, RESULT_MAX_SIDE_LIMIT, 512),
     });
 
     const t0 = performance.now();
     postMessage({ type: 'progress', id, stage: 'decode' });
     let imageData;
     try {
-      imageData = decode(bitmap, Math.max(options.maxSide, options.resultMaxSide) * DECODE_FACTOR);
+      imageData = decode(bitmap, Math.min(DECODE_MAX_SIDE, Math.max(options.maxSide, options.resultMaxSide) * DECODE_FACTOR));
     } finally {
       if (bitmap && typeof bitmap.close === 'function') bitmap.close();
     }

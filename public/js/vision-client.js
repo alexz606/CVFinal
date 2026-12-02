@@ -136,9 +136,9 @@ export function createVisionClient({
         clearTimeout(readyTimer);
         version = msg.version || null;
         readyMs = performance.now() - spawnedAt;
+        setState('ready');
         readyDeferred.settled = true;
         readyDeferred.resolve(status());
-        setState('ready');
         pump();
         break;
       case 'fatal':

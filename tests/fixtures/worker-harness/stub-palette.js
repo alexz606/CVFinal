@@ -9,7 +9,12 @@ self.extractPalette = function (cv, imageData, options) {
   const t = options && options.test;
   if (t === 'spin') { for (;;) { /* stuck */ } }
   if (t === 'throw') throw new Error('stub: simulated pipeline failure');
-  if (t === 'oom') { const m = new cv.Mat(16000, 16000, cv.CV_8UC4); m.delete(); }
+  if (t === 'oom') {
+    // Heap filled to its 1 GiB cap first (16000^2 RGBA = 1.024e9 B fits), then one more allocation fails with a
+    // catchable C++ exception. NOTE: a single allocation that needs growth PAST the cap crashes the tab instead.
+    const a = new cv.Mat(16000, 16000, cv.CV_8UC4); a.delete();
+    const b = new cv.Mat(17000, 17000, cv.CV_8UC4); b.delete();
+  }
   if (t === 'oom-js') { new OffscreenCanvas(40000, 40000).getContext('2d').getImageData(0, 0, 40000, 40000); }
   const src = cv.matFromImageData(imageData);
   try {

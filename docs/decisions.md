@@ -63,3 +63,59 @@ OpenCV sample data `fruits.jpg` and `baboon.jpg` from tag 4.13.0; Tess), `netlif
 `scripts/serve-local.mjs` (Kit), `tests/**` and `package.json` (Tess), `README.md` deploy section (Kit).
 Result Blob = the quantized image (C2 `quantized`) encoded as PNG on the main thread. Original Blob = the uploaded
 photo re-encoded as JPEG with long side ≤ 2048 (docs/03); thumb = JPEG with long side ≤ 320.
+
+## D-002 — Readiness of `cv` in 4.13.0 (2026-12-02) — supersedes docs/README decision 2
+Evidence: Remy's Chromium harness against the real opencv.js: `cv` is a **thenable Emscripten Module, not a Promise**.
+`(cv instanceof Promise) ? await cv : cv` uses `cv` before init; `await cv` never settles (the resolved value is itself
+thenable). Vera's probe saw the same.
+Decision: the only allowed readiness pattern is
+`const cvReady = new Promise(r => self.cv.then(m => { delete m.then; r(m); }))` (or skip waiting if `self.cv.Mat` already
+exists). Arlo implements it in `worker.js`. Sage corrects docs/README §2, docs/01 §2, knowledge/opencv-js-expert/docs/01 and
+the skills `opencv-js-api` and `wasm-loading-and-readiness` (Batch 5).
+
+## D-003 — CSP (2026-12-02)
+Evidence: Vera, `tests/fixtures/csp-probe`, Chromium: `'wasm-unsafe-eval'` alone fails in the worker (EvalError at
+`importScripts`, Embind `new Function`); the worker also needs `connect-src 'self' data:` (opencv.js fetches its
+embedded `data:` Wasm). The page itself needs neither.
+Decision: adopt Vera's two policies exactly as in `docs/security.md` (page: no `unsafe-eval`; `/worker.js` only:
+`'wasm-unsafe-eval' 'unsafe-eval'` + `connect-src 'self' data:`). `/worker.js` must receive exactly one CSP header, so
+Kit puts the page CSP on explicit HTML paths (`/`, `/index.html`, `/how-it-works`, `/how-it-works.html`, `/resources`,
+`/resources.html`, `/reset`, `/reset.html`), not on `/*`. Shared non-CSP headers can stay on `/*`. Page CSP forbids inline
+script, inline style and `style=""`: all UI code must respect it.
+Accepted residual risk: `'unsafe-eval'` in the worker only (the worker has no DOM and only same-origin scripts).
+
+## D-004 — Pipeline details (Remy R1–R3) (2026-12-02)
+- R1: yes, a fixed default RNG seed (0x5eed) so the same photo gives the same palette (repeatable tests and UX).
+- R2: yes, `timings` and `stats` are optional extra fields on the C2 result; consumers must ignore unknown fields.
+- R3: yes, cluster in true CIELAB floats (L 0–100). Iris confirmed the Lab conversion and ΔE merging rely on it.
+  docs/01 §5 (8-bit Lab) is to be corrected by Sage. K is capped at the number of distinct colours.
+
+## D-005 — Flow decisions (Wren W1–W3, open items) (2026-12-02)
+- W1: accept Wren's S3 wording (empty-state body adds "Photos you add show up here.", primary Add photo, secondary
+  Import backup). The C5 deck is Wren's to evolve; S3 in the copy deck is updated to match.
+- W2: Cancel while working **discards the job result** (job id ignored; nothing saved); it does not terminate the
+  worker. Jobs take about 0.2 s; hangs are covered by the 20 s watchdog (E2), which terminates and respawns.
+- W3: yes. R1 focuses Cancel; optional third text button "Export backup first" (focus returns to it after export,
+  "Backup saved" announced inside the dialog).
+- Progress stages: `prepare`, `cluster`, `finish` (Arlo emits them in `progress` messages).
+- E3 retry is owned by `app.js` (Milo): on E3 retry once with `{maxSide:160, resultMaxSide:320}`; a second E3 shows E3b.
+- K: default 6, user setting 3–10 stored in `settings` (`k`). The UI shows the finished palette length, never K.
+- Import merges (Quinn's current behaviour). Export file name `palette-library-YYYY-MM-DD.json`.
+- Sample photo licence: Resources states the source (OpenCV `samples/data`, tag 4.13.0) and that the repository is
+  Apache-2.0 licensed; per-image licence UNVERIFIED and said plainly.
+- Resources lists of `docs/` and `knowledge/` are static HTML (no build step); Milo writes them from Wren's list.
+
+## D-006 — Undo delete without a time limit (Noor N1, A3) (2026-12-02)
+Options: (a) Noor's fix 1: hide the entry, commit `deleteEntry` later (next delete / navigation / pagehide /
+dismissal); (b) Noor's fix 2: a 10 s timer paused on focus; (c) delete at once in IndexedDB, keep the full entry (with
+Blobs, from `getEntry`) in memory, and Undo re-inserts it.
+Decision: (c) — it meets Noor's goal (no time limit on Undo; a persistent "Undo delete" button beside the "Your library"
+heading until the next delete or leaving the page) while never relying on a `pagehide` write that may not complete.
+Quinn adds `restoreEntry(entry)` (one readwrite transaction, same id). Copy: Wren. Wiring: Milo.
+
+## D-007 — Accessibility review of the flow (Noor A1–A12, B, D, E) (2026-12-02)
+Decision: accept all of Noor's High and Medium items. A6: no inline scripts are possible under D-003, so the
+"stuck" path is a static `public/reset.html` + `public/js/reset-page.js` (imports only `db.js`, no `app.js`), linked from
+the boot-failure fallback, Settings, Resources and the E1/U1 banners; `<noscript>` text has no reset link. A4: two
+plain sample buttons, no menu. Sable items (forced-colors swatches, toast placement, error contrast, static progress bar
+under reduced motion, dialog scroll at 320 px) go to Sable after her first pass.
