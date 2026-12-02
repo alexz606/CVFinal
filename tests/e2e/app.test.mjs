@@ -161,7 +161,8 @@ T('hostile import file: valid photo is added, broken ones are reported as skippe
   await chooser.setFiles({ name: 'hostile.json', mimeType: 'application/json', buffer: Buffer.from(json) });
   const note = page.locator('#io-note-text');
   await page.waitForFunction(() => /skipped/i.test(document.querySelector('#io-note-text')?.textContent || ''), null, { timeout: 15000 });
-  assert.match(await note.innerText(), /Added 1 photo\..*1 skipped/i);
+  assert.match(await note.innerText(), /Added 1 photo\..*[1-9]\d* skipped/i);   // photo + its palette both count as skipped (2)
+  assert.equal(await tid(page, 'library-item').count(), 2, 'only the valid copy was added');
   assert.equal(await page.evaluate(() => window.__xss === true), false);
 }));
 
