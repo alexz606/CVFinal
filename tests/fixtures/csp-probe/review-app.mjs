@@ -180,6 +180,62 @@ await page.waitForFunction(() => window.__appReady === true, null, { timeout: 30
 const afterGarbage = await page.evaluate(() => ({ err: !!document.querySelector('[data-testid="banner-error"]'), k: document.querySelector('#set-k')?.value }));
 console.log('INFO after garbage settings: ', JSON.stringify(afterGarbage));
 
+// -- re-check (hardened import): valid + invalid entries through the real UI, skipped count shown as text
+{
+  const mixed = JSON.parse(JSON.stringify(exp));
+  const v = JSON.parse(JSON.stringify(exp.photos[0])); v.id = 'ok-1'; v.name = '<b onmouseover=alert(7)>valid</b>';
+  const vp = JSON.parse(JSON.stringify(exp.palettes[0])); vp.id = 'ok-p1'; vp.photoId = 'ok-1';
+  mixed.photos = [v, { ...v, id: 5, name: { x: 1 } }, { ...v, id: 'bad-2', original: 'not-a-blob' }, 'str'];
+  mixed.palettes = [vp, { ...vp, id: 'orph', photoId: 'nobody' }, { ...vp, id: 'p-badhex', photoId: 'bad-2', colors: [{ hex: '<img src=x onerror=alert(8)>' }] }];
+  mixed.settings = [{ key: 'k', value: '<x>' }, { key: '__proto__', value: 1 }, { key: 'evil', value: 1 }];
+  const mp = path.join(here, '.mixed-import.json'); fs.writeFileSync(mp, JSON.stringify(mixed));
+  await page.click('#settings-open'); await page.waitForSelector('#settings-dialog[open]');
+  const fc = page.waitForEvent('filechooser'); await page.click('#import-btn'); await (await fc).setFiles(mp);
+  await sleep(1500);
+  const note = await page.evaluate(() => ({ text: document.querySelector('#io-note-text')?.textContent, bad: !document.querySelector('#io-bad')?.hidden, markup: !!document.querySelector('#io-note [onmouseover], #io-note img, #io-note script'), alerts: window.__alerts.slice() }));
+  console.log('INFO mixed import UI note:', JSON.stringify(note));
+  const stored = await page.evaluate(async () => { const l = await window.__app.db.listEntries({ limit: 500 }); return l.map((e) => e.id); });
+  check('hardened import: only the valid entry added (ok-1), invalid ones dropped', stored.includes('ok-1') && !stored.includes('bad-2') && !stored.includes('5') && !stored.some((i) => i === 5), JSON.stringify(stored.filter((i) => /ok|bad|^5$/.test(String(i)))));
+  check('hardened import: UI shows result as inert text, no alert', !note.markup && note.alerts.length === 0 && dialogs.length === 0 && /skipped|Added|added/i.test(note.text || ''), note.text);
+  const setk = await page.evaluate(async () => ({ k: await window.__app.db.getSetting('k'), evil: await window.__app.db.getSetting('evil') }));
+  check('hardened import: bad/unknown settings not stored', setk.k !== '<x>' && setk.evil === undefined, JSON.stringify(setk));
+  const big = await page.evaluate(async () => { try { await window.__app.db.importLibrary(new Blob([new ArrayBuffer(201 * 1024 * 1024)])); return 'accepted'; } catch (e) { return e.code; } });
+  check('hardened import: over 200 MB rejected with TOO_LARGE', big === 'TOO_LARGE', big);
+  await page.click('#settings-done').catch(() => {}); fs.rmSync(mp, { force: true });
+}
+
+// -- 404 page and missing paths
+for (const p of ['/404.html', '/nope', '/nope/deeper.js']) {
+  const { status, h } = await rawHead(p);
+  const csp = h['content-security-policy'] || [];
+  check(`${p}: status ${p === '/404.html' ? 200 : 404}, exactly one page CSP without unsafe-eval, nosniff/referrer/permissions`,
+    status === (p === '/404.html' ? 200 : 404) && csp.length === 1 && !/'unsafe-eval'/.test(csp[0]) && /frame-ancestors 'none'/.test(csp[0]) && h['x-content-type-options']?.length === 1 && h['referrer-policy']?.length === 1 && h['permissions-policy']?.length === 1, `status=${status} csp=${csp.length}`);
+}
+{
+  const m = requests.length; const resp = await page.goto(`${BASE}/definitely/missing`);
+  const info = await page.evaluate(() => ({ scripts: document.querySelectorAll('script').length, inline: !!document.querySelector('[style],[onclick]'), meta: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.content || '', h1: document.querySelector('h1')?.textContent, csp: window.__csp }));
+  const hdr = resp.headers()['content-security-policy'] || '';
+  const strip = (x) => x.replace(/;?\s*frame-ancestors 'none'/, '').trim();
+  check('404 page: status 404, no <script>, no inline style/handlers, 0 violations, styled', resp.status() === 404 && info.scripts === 0 && !info.inline && info.csp.length === 0 && info.h1 === 'Page not found', JSON.stringify(info.csp));
+  check('404 page: meta CSP equals header CSP minus frame-ancestors (meta cannot set it)', strip(info.meta) === strip(hdr), `meta=${info.meta.length} hdr=${hdr.length}`);
+  check('404 page: no off-origin requests', offOrigin(m).length === 0);
+  await page.goto(`${BASE}/%3Cimg%20src=x%20onerror=alert(1)%3E`);
+  check('404 page with hostile path: path not reflected, no alert', !(await page.content()).includes('onerror=alert') && dialogs.length === 0);
+}
+
+// -- ?test hook: only ?test exposes __app and honours jobTimeoutMs
+{
+  const probe = async (qs) => { await page.goto(`${BASE}/${qs}`); await page.waitForFunction(() => window.__appReady === true, null, { timeout: 30000 }); return page.evaluate(() => ({ exposed: !!window.__app, keys: window.__app ? Object.keys(window.__app) : [] })); };
+  const plain = await probe(''); const withTest = await probe('?test'); const sneaky = await probe('?jobTimeoutMs=1&debug=1&__app=1'); const testing = await probe('?testing');
+  check('?test hook: __app exposed only with ?test (not with other params)', !plain.exposed && withTest.exposed && !sneaky.exposed && !testing.exposed, JSON.stringify({ plain: plain.exposed, withTest: withTest.keys, sneaky: sneaky.exposed, testing: testing.exposed }));
+  await page.goto(`${BASE}/?test&jobTimeoutMs=1`); await page.waitForFunction(() => window.__app, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__app.vision.state === 'ready', null, { timeout: 30000 });
+  const r = await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; c.getContext('2d').fillRect(0, 0, 200, 300); const b = await createImageBitmap(c); try { await window.__app.vision.extract(b, { k: 3 }); return 'ok'; } catch (e) { return e.code; } });
+  console.log('INFO ?test&jobTimeoutMs=1 job result:', r);
+  check('?test hook: jobTimeoutMs only changes the watchdog (job -> E2 or ok), no other effect', r === 'E2' || r === 'ok', r);
+  const pn = await probe('?test&jobTimeoutMs=abc'); check('?test hook: junk value ignored', pn.exposed);
+}
+
 // -- camera
 const camBtnVisible = (await page.locator('#camera-btn:visible, #camera-another:visible').count()) > 0;
 check('camera button shown (secure context, fake camera)', camBtnVisible);
