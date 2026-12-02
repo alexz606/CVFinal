@@ -117,7 +117,7 @@ function run(mode, stores, work) {
       tx.oncomplete = () => resolve(result);
       tx.onerror = (e) => reject(toDbError(e.target && e.target.error ? e.target.error : tx.error));
       tx.onabort = () => reject(toDbError(tx.error));
-      result = work(tx, (v) => { result = v; });
+      work(tx, (v) => { result = v; });
     } catch (e) {
       try { tx && tx.abort(); } catch { /* already finished */ }
       reject(toDbError(e));
