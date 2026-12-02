@@ -178,10 +178,11 @@ export function listEntries({ limit = Infinity, offset = 0 } = {}) {
       entries.push({ id: p.id, name: p.name, createdAt: p.createdAt, thumb: p.thumb, colors: [] });
       c.continue();
     };
-    // palettes cursor finishes before the photos cursor needs it only by queue order, so join at the end
-    tx.oncomplete_join = () => entries.forEach((en) => { en.colors = byPhoto.get(en.id)?.colors ?? []; });
-    set(entries);
-  }).then((entries) => entries);
+    set({ entries, byPhoto });
+  }).then(({ entries, byPhoto }) => {
+    for (const en of entries) en.colors = byPhoto.get(en.id)?.colors ?? [];
+    return entries;
+  });
 }
 
 /** One entry with its Blobs, or null: {id,name,createdAt,width,height,original,result,thumb,colors,k}. */
