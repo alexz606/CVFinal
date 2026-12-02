@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>OpenCV palette harness</title>
+<!-- Serve the REPO ROOT so /public/... and /tests/... are both reachable:
+     node knowledge/_tools/run-in-chromium.mjs . tests/fixtures/opencv-harness/index.html -->
+<pre id="out">running…</pre>
+<script>
+  const out = document.getElementById('out');
+  const worker = new Worker('harness-worker.js');
+  const t = setTimeout(() => { window.__result = { ok: false, log: ['harness timed out after 55 s'] }; }, 55000);
+  worker.onmessage = (e) => { clearTimeout(t); out.textContent = e.data.log.join('\n'); window.__result = e.data; };
+  worker.onerror = (e) => { clearTimeout(t); window.__result = { ok: false, log: ['worker error: ' + e.message + ' @' + e.lineno] }; };
+</script>
+</html>
