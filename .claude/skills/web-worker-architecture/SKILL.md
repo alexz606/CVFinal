@@ -9,14 +9,18 @@ Owner: `wasm-expert` · Used by: `frontend-engineer`, `opencv-js-expert`, `qa-te
 Reference code: `docs/02-webassembly-memory-workers.md` §3.
 
 ## Message protocol (versioned — change only via the orchestrator)
-Main → worker:
-- `{ type: 'extract', id, bitmap: ImageBitmap, k, options }` with `[bitmap]` as transfer list
-- `{ type: 'detectSubject', id, bitmap }` (optional crop step)
+Binding contract: `docs/decisions.md` C1 + D-008 (A1, A2). Main → worker:
+- `{ type: 'extract', id, bitmap: ImageBitmap, options: {k, maxSide, resultMaxSide} }` with `[bitmap]` as transfer list
 Worker → main:
-- `{ type: 'ready' }` · `{ type: 'fatal', error }`
-- `{ type: 'progress', id, stage }` (`'decode' | 'cluster' | 'done'`)
-- `{ type: 'result', id, palette: [{hex, rgb, share}], ms }`
-- `{ type: 'error', id, error }`
+- `{ type: 'ready', version }` · `{ type: 'fatal', message }`
+- `{ type: 'progress', id, stage }` (`'prepare' | 'cluster' | 'finish'`)
+- `{ type: 'result', id, palette, quantized: {width, height, buffer}, timings: {wait, decode, extract, total, heapBytes} }`
+- `{ type: 'error', id, code: 'E3' | 'E_PIPELINE', message }`
+Client rejects with `VisionError` code `E1` (engine failed / not ready in 30 s), `E2` (20 s watchdog), `E3` (out of memory),
+`E_PIPELINE`, `CANCELLED`. The worker clamps `maxSide` ≤ 1024 and `resultMaxSide` ≤ 2048 and caps decode at 4096 px (one
+allocation past 1 GiB of heap kills the tab with no catchable error); the client **recycles the worker above 512 MiB heap**
+and **respawns it after E3** (Wasm memory never shrinks). UNVERIFIED which `maxSide` cap is final: D-008 says 1024,
+`public/worker.js` currently has `MAX_SIDE_LIMIT = 512` (1024 with K=32 passed the 20 s watchdog).
 
 ## Rules
 - One worker for the app's lifetime; it owns the OpenCV runtime.

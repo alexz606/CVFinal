@@ -13,11 +13,12 @@ Owner: `wasm-expert` · Used by: `opencv-js-expert`, `qa-test-engineer`, `fronte
 | First load: opencv.js download + compile → `ready` | ≤ 8 s on fast 4G, ≤ 2 s cached |
 | Extraction, 256 px image, K=6 | ≤ 300 ms in worker |
 | Main thread long tasks during extraction | none > 50 ms |
-| Worker heap after 50 extractions | flat (no steady growth) |
+| Worker heap after 50 extractions | flat (no steady growth); recycle the worker above 512 MiB (`timings.heapBytes`, D-008 A1) |
+| Input sizes | clamp `maxSide` ≤ 1024, `resultMaxSide` ≤ 2048, decode ≤ 4096 px long side: an allocation past 1 GiB of heap kills the tab with no error |
 | Library grid with 200 entries | first paint ≤ 1 s (thumbnails only) |
 
 ## Measure
-- In the worker: `performance.now()` around each stage; include `ms` in the result message.
+- In the worker: `performance.now()` around each stage; the result carries `timings {wait, decode, extract, total, heapBytes}` (D-008 A2).
 - Chrome DevTools **Performance** panel: record an upload; check the main thread has no long
   tasks; worker activity shows on its own track.
 - **Memory**: Chrome Task Manager (Shift+Esc) / DevTools Memory for leaks.

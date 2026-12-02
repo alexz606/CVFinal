@@ -91,7 +91,7 @@ processing in one long-lived worker.
 main thread (UI)                                   worker.js (vision)
 ─────────────────                                  ────────────────────────────
 <input type=file> / getUserMedia()                 importScripts('vendor/opencv/4.13.0/opencv.js')
-  → Blob (file or canvas.toBlob from video frame)  await cv  → postMessage({type:'ready'})
+  → Blob (file or canvas.toBlob from video frame)  cv.then(…) (D-002) → postMessage({type:'ready'})
   → createImageBitmap(blob, {resizeWidth: 256,
       resizeQuality: 'high'})
   → worker.postMessage({type:'extract', id,  ───►  draw bitmap on OffscreenCanvas → getImageData
@@ -106,9 +106,12 @@ to IndexedDB (doc 03)
 ```js
 // worker.js (classic worker; importScripts is not available in module workers)
 importScripts('vendor/opencv/4.13.0/opencv.js');
-const ready = (async () => (self.cv = (cv instanceof Promise) ? await cv : cv))();
+// D-002: self.cv is a thenable Module, not a Promise. Never `await cv` (never settles) or `cv instanceof Promise`
+// (false, so cv is used before init). Use cv if cv.Mat exists, else wait with cv.then and drop `then` first.
+const ready = (typeof self.cv.Mat === 'function') ? Promise.resolve(self.cv)
+  : new Promise((r) => self.cv.then((m) => { delete m.then; self.cv = m; r(m); }));
 ready.then(() => postMessage({ type: 'ready' }),
-           err => postMessage({ type: 'fatal', error: String(err) }));
+           err => postMessage({ type: 'fatal', message: String(err) }));
 
 self.onmessage = async ({ data }) => {
   if (data.type !== 'extract') return;

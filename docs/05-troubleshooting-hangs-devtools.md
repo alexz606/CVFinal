@@ -9,10 +9,10 @@ app should detect them, and step-by-step recovery for users with Chrome DevTools
 
 | # | Symptom | Likely cause | App-side prevention |
 |---|---|---|---|
-| 1 | "Loading vision engine…" forever | opencv.js 404 / wrong path, slow 10.9 MB download, worker script error, `cv` Promise never awaited | Worker posts `ready`/`fatal`; 30 s timeout with **Retry**; self-host at versioned path |
+| 1 | "Loading vision engine…" forever | opencv.js 404 / wrong path, slow 10.9 MB download, worker script error, `cv` thenable never waited on with `cv.then` (D-002; `await cv` itself hangs) | Worker posts `ready`/`fatal`; 30 s timeout with **Retry**; self-host at versioned path |
 | 2 | Whole page freezes on upload | k-means or opencv.js load running on the **main thread**; full-res image | All CV in worker; downscale to ~256 px (doc 02) |
 | 3 | Spinner never stops after upload | **Stuck worker**: uncaught exception not reported, infinite loop, message `id` mismatch | `try/catch` → post `error`; per-job watchdog → `worker.terminate()` + respawn |
-| 4 | Gets slower each photo, then tab crashes ("Aw, Snap!" / "Out of memory") or abort "Cannot enlarge memory" | **Leaked `cv.Mat`s** filling the Wasm heap (128 MB → max 1 GB) | `delete()` every Mat in `finally`; downscale; respawn worker every N jobs as safety net |
+| 4 | Gets slower each photo, then tab crashes ("Aw, Snap!" / "Out of memory") or abort "Cannot enlarge memory" | **Leaked `cv.Mat`s** filling the Wasm heap (128 MB → max 1 GB); or **one huge allocation**: a single allocation that needs the heap to grow past 1 GiB (measured: one 16500×16500 RGBA Mat) kills the whole tab with **no catchable error** (D-008 A1). Wasm memory never shrinks. A C++ OOM below the cap throws a bare number, a JS-side one a `RangeError` | `delete()` every Mat in `finally`; clamp sizes before OpenCV sees them (`maxSide` ≤ 1024, `resultMaxSide` ≤ 2048, decode ≤ 4096 px long side); recycle the worker when the heap is above 512 MiB after a job; respawn after E3 |
 | 5 | Library never loads after an app update | **Blocked DB upgrade**: another tab holds an older connection | Handle `onblocked` (tell user to close other tabs) and `onversionchange` (`db.close()`) |
 | 6 | Save fails with `TransactionInactiveError` | Awaiting non-IDB work inside a transaction (auto-commit) | Prepare data first, then one transaction |
 | 7 | Save fails with `QuotaExceededError` | Origin quota reached / disk nearly full | Store downscaled images; show usage via `navigator.storage.estimate()`; offer delete/export |

@@ -1,6 +1,6 @@
 ---
 name: wasm-loading-and-readiness
-description: "How this app loads the self-hosted single-file opencv.js 4.13.0 (≈10.96 MB, Wasm embedded) inside the worker and knows when it is ready: await the cv Promise, ready/fatal messages, timeout and retry. Use when touching opencv.js loading, startup UI or hosting."
+description: "How this app loads the self-hosted single-file opencv.js 4.13.0 (≈10.96 MB, Wasm embedded) inside the worker and knows when it is ready: wait on the thenable `cv` with `cv.then` (never `await cv`), ready/fatal messages, timeout and retry. Use when touching opencv.js loading, startup UI or hosting."
 ---
 
 # Wasm loading and readiness
@@ -16,10 +16,16 @@ Owner: `wasm-expert` · Used by: `opencv-js-expert`, `frontend-engineer`, `netli
 ## Worker load
 ```js
 importScripts('vendor/opencv/4.13.0/opencv.js');
-const ready = (async () => (self.cv = (cv instanceof Promise) ? await cv : cv))();
+// D-002: `cv` is an Emscripten THENABLE Module, not a Promise. Measured with the real 4.13.0 file:
+//   (cv instanceof Promise) ? await cv : cv  -> false branch, cv used before init (cv.Mat is not a constructor)
+//   await cv                                  -> never settles (thenable re-resolves forever; the worker spins)
+const ready = (typeof self.cv.Mat === 'function') ? Promise.resolve(self.cv)
+  : new Promise((r) => self.cv.then((m) => { delete m.then; self.cv = m; r(m); }));
 ready.then(() => postMessage({ type: 'ready' }),
-           err => postMessage({ type: 'fatal', error: String(err) }));
+           err => postMessage({ type: 'fatal', message: String(err) }));
 ```
+Evidence: Remy `tests/fixtures/opencv-harness`, Arlo `tests/fixtures/worker-harness`, Vera `tests/fixtures/csp-probe`;
+`docs/decisions.md` D-002. The tutorial's `await cv` advice is wrong for the release file.
 - Classic worker (`new Worker('worker.js')`) — `importScripts` is not available in module workers.
 - Worker URL must be same-origin. Path is relative to the worker script.
 
@@ -32,4 +38,4 @@ ready.then(() => postMessage({ type: 'ready' }),
 ## Don't
 - Don't put `<script src="opencv.js">` on the page as well — that loads 11 MB twice and runs
   OpenCV on the main thread.
-- Don't rely on `onload` meaning ready; always await `cv`.
+- Don't rely on `onload` meaning ready; wait with `cv.then(...)`. Never `await cv`, never `cv instanceof Promise`.

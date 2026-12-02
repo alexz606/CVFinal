@@ -45,25 +45,40 @@ The 4.13.0 tutorial gives two signals; use both defensively.
 
 > "The promise-typed `cv` object should be unwrap with `await` operator." *(Using OpenCV.js, 4.13.0)*
 
+> **Correction (D-002, measured; the quote above is wrong for the release file).** The 4.13.0 `opencv.js` wrapper
+> returns `cv(Module)` from an old-style Emscripten MODULARIZE factory, so `cv` is a **thenable Module, not a
+> Promise** (`Module.then(f)` calls `f(Module)` once the runtime is initialized; `then` stays on the Module).
+> Measured in a Chromium worker with the real file:
+>
+> | Pattern | Result |
+> |---|---|
+> | `cv = (cv instanceof Promise) ? await cv : cv` (the documented one) | `instanceof Promise` is `false`, so `cv` is used before init: `cv.Mat is not a constructor`, `kmeans`/`resize`/`setRNGSeed` undefined |
+> | `cv = await cv` | **never settles**: the resolved value is itself thenable, so promise resolution calls `then` again forever and the worker spins (not even a 20 s timer fired) |
+> | `new Promise(r => cv.then(m => { delete m.then; r(m); }))` | ready in about 200-310 ms, all functions present |
+>
+> Evidence: Remy `tests/fixtures/opencv-harness`, Arlo `tests/fixtures/worker-harness`, Vera `tests/fixtures/csp-probe`
+> (`docs/security.md` §3).
+
 ```js
-// Works for both old (object) and new (Promise) builds
-async function getCv() {
-  if (typeof cv === 'undefined') throw new Error('opencv.js not loaded');
-  return (cv instanceof Promise) ? await cv : cv;
+// The only allowed readiness pattern (D-002)
+function cvReady() {
+  if (typeof self.cv.Mat === 'function') return Promise.resolve(self.cv);   // already initialized
+  return new Promise((resolve) => self.cv.then((m) => { delete m.then; self.cv = m; resolve(m); }));
 }
 ```
+`delete m.then` matters: it makes the Module a plain object, so `resolve(m)` does not call `then` again.
 
-Async alternative from the docs: `<script async src="opencv.js" onload="onOpenCvReady();">` —
-note `onload` only means the *script* was downloaded/executed; the wasm runtime may still be
-compiling, so still `await cv` before the first call.
+`<script async src="opencv.js" onload="...">`: `onload` only means the *script* ran; the wasm runtime may still be
+initializing, so wait with `cv.then(...)` (or `Module.onRuntimeInitialized`) before the first call.
 
 **In this app OpenCV runs in a Web Worker** (see `02-…`). In a classic worker:
 
 ```js
 // worker.js
-importScripts('vendor/opencv/4.13.0/opencv.js');  // UMD worker branch sets self.cv
-let cvReady = (async () => { self.cv = (cv instanceof Promise) ? await cv : cv; return self.cv; })();
-cvReady.then(() => postMessage({ type: 'ready' }), e => postMessage({ type: 'fatal', error: String(e) }));
+importScripts('vendor/opencv/4.13.0/opencv.js');  // UMD worker branch sets self.cv (a thenable Module, D-002)
+const cvReady = (typeof self.cv.Mat === 'function') ? Promise.resolve(self.cv)
+  : new Promise((r) => self.cv.then((m) => { delete m.then; self.cv = m; r(m); }));
+cvReady.then(() => postMessage({ type: 'ready' }), e => postMessage({ type: 'fatal', message: String(e) }));
 ```
 
 The UI should show "Loading vision engine…" until it receives `{type:'ready'}` and must have a

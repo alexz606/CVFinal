@@ -32,4 +32,6 @@ cv.kmeans(data, K, bestLabels, criteria, attempts, flags, centers)  // see kmean
 - `cv.imshow` throws unless given an `HTMLCanvasElement` → **main thread only**.
 
 ## Readiness
-`cv` is a Promise in 4.13.0: `self.cv = (cv instanceof Promise) ? await cv : cv;` before any call.
+`cv` in the 4.13.0 release file is an Emscripten **thenable Module, not a Promise** (D-002). `(cv instanceof Promise) ? await cv : cv`
+uses `cv` before init and `await cv` never settles. Before any call: if `self.cv.Mat` exists use it, else
+`new Promise(r => self.cv.then(m => { delete m.then; r(m); }))` (see `wasm-loading-and-readiness`).

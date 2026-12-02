@@ -197,7 +197,7 @@ max height `60dvh`, background `--surface-2`; bottom overlay is `.glass` (radius
 `aria-label`; pressed shrinks to 48 px), Switch camera (icon button). Captured: preview with primary [Use photo] and secondary [Retake]. States: starting (skeleton frame + text, spinner), live, denied (inline message, panel falls back to Choose photo), no device, error (message + [Try again]).
 
 ### 6.3 Progress tray (processing)
-Anatomy: `<section class="glass tray" role="region" aria-label>` shown under the preview photo (mobile: sticky at the bottom, `bottom: calc(var(--space-2) + var(--safe-bottom))`, margin-inline `--gutter`; >= 720: static under the photo, same width). Radius `--radius-lg`, padding `--space-4`.
+Anatomy: `<section class="glass tray" role="region" aria-label>` shown in flow under the preview photo at every width (not sticky or fixed, so it can never cover a focused control: WCAG 2.4.11), same width as the photo. Radius `--radius-lg`, padding `--space-4`.
 Row 1: stage text `--type-headline` (`aria-live="polite"`), Cancel (secondary, right). Row 2: the `.progress` recipe from `tokens.css` (`aria-hidden="true"`, decorative; the text line carries all meaning): stepped = 3 or 4 `.progress__seg` children with `.is-done` / `.is-current` (done and current = `--accent-fill`, current pulses opacity .55 to 1 over 1.2 s, upcoming = `--fill-strong`), or `.progress--indeterminate` while the engine loads. Optional text "Step n of N" in `--type-caption` `--ink-2`. Milo toggles the classes; no inline widths.
 Row 3: K `.skeleton` swatch placeholders (`--swatch-min`, shimmer between `--skeleton-a` and `--skeleton-b`, 1.4 s).
 First visit adds a line [Wren: preparing the engine, first time only] in `--ink-2`.
@@ -253,8 +253,8 @@ HIG basis: swatches are content so they stay solid; the tray is the only glass. 
 
 Grid: `display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--grid-min), 1fr)); gap: var(--space-4)`; two columns at 360 px, one never below 160 px. Newest first. Page title `--type-title-1` with a count in `--ink-2`.
 Card = `<article class="surface">` radius `--radius-md`, overflow hidden, no blur:
-1. thumbnail (aspect-ratio 4/3, `object-fit: cover`, `alt="[name], [date]"`), 2. palette strip below the image: up to 6 segments, 14 px high, flex-grow = share, no gaps (content, solid), 3. text block padding `--space-3`: name `--type-small-strong` (1 line, ellipsis), date `--type-caption` `--ink-2`.
-The open action is one `<button>` (stretched over the card via `::after`, the name is its label); the delete chip (44 x 44, `.glass`, pill, trash glyph `--ink`, `aria-label` "Delete [name]") sits top-end over the photo as a separate focusable button with a higher stacking context.
+1. thumbnail (aspect-ratio 4/3, `object-fit: cover`, `alt=""` because the card button name already says it), 2. palette strip below the image: up to 6 segments, 14 px high, flex-grow = share, no gaps (content, solid), 3. text block padding `--space-3`: name `--type-small-strong` (1 line, ellipsis), date `--type-caption` `--ink-2`, visible [n colors] `--type-caption` `--ink-2`. Strip segments are `.color-chip` with `--swatch` and `--share` set by JS, `aria-hidden`.
+The open action is one `<button>` (stretched over the card via `::after`, the name is its label); the delete chip (44 x 44, `.glass`, pill, trash glyph `--ink`, accessible name "Delete [name], [date]") sits top-end over the photo as a separate focusable button with a higher stacking context.
 
 | State | Visual |
 |---|---|
@@ -369,7 +369,8 @@ Buttons in DOM and visual order: **Cancel** (`<a class="btn secondary" href="ind
 HIG Motion: purposeful, brief, optional; frequent interactions (hover/press) are subtle.
 
 ## 8. Checklist before hand-off to Milo
-- Light, dark, reduced transparency, no `backdrop-filter`, more contrast, reduced motion, forced colors: tokens defined; glass contrast measured (section 4), except forced colors (uses system colors; not measured).
+- Light, dark, reduced transparency, no `backdrop-filter`, more contrast, reduced motion, forced colors: tokens defined; glass contrast measured (section 4); forced colors checked for swatch color, border and outline (system colors are not contrast-measured).
+- No `style=""`, no inline `<style>`, no `setAttribute('style')`: only classes and `style.setProperty('--x', v)`.
 - Every component above lists default, hover, pressed, focus-visible, disabled, loading and error behavior.
 - Add `<meta name="color-scheme" content="light dark">`; keep `tokens.css` loaded before `app.css`.
 - Ask `accessibility-expert` (via the orchestrator) for sign-off; visual QA of built screens is mine to do after Milo builds them.
@@ -377,6 +378,8 @@ HIG Motion: purposeful, brief, optional; frequent interactions (hover/press) are
 ## 9. Open items / UNVERIFIED
 - UNVERIFIED: real Safari/Firefox rendering of the glass (measured in Chromium only). Verify with the browser matrix test; `-webkit-backdrop-filter` is included.
 - UNVERIFIED: the true `@supports not (backdrop-filter)` branch (Chromium supports it); simulated by rewriting the CSS.
-- UNVERIFIED: forced-colors rendering and the `:has(:focus-visible)` card ring; check in Windows High Contrast or Playwright `forcedColors: 'active'`.
+- UNVERIFIED: real Windows High Contrast themes (Playwright emulation only; its `Highlight` outline came out as a dark translucent color); the `:has(:focus-visible)` card ring is not tested.
+- UNVERIFIED: `.toast-region` height transition and the `scroll-padding` values are measured only with a generic sticky bar, not the built page; Tess should repeat the Tab-through test on the real Home.
+- UNVERIFIED: whether the `Copied` badge at 3 s plus text-spacing overrides (D3) clips on a 88 px swatch; check with the WCAG text-spacing bookmarklet once built.
 - UNVERIFIED: `min()` inside `rgb(... / alpha)` for the tint clamp works in Chromium (measured). Older Safari/Firefox are expected to support it but this is untested; `.glass` therefore declares a plain `background` first, so an engine that rejects the layered form keeps the untinted glass.
 - Needs Wren's flow for exact layout of the camera panel and copy; copy placeholders above are not final.

@@ -25,7 +25,8 @@ Asynchronous:
 <script async src="opencv.js" onload="onOpenCvReady();" type="text/javascript"></script>
 ```
 
-## Readiness: `cv` is a Promise in 4.13.0
+## Readiness: the tutorial says Promise, the release file is a thenable (D-002)
+Tutorial text (kept for reference, **do not copy the code**):
 > "Once `opencv.js` is ready, you can access OpenCV objects and functions through `cv` object.
 > The promise-typed `cv` object should be unwrap with `await` operator."
 ```js
@@ -39,14 +40,28 @@ var Module = {
   onRuntimeInitialized() { document.getElementById('status').innerHTML = 'OpenCV.js is ready.'; }
 };
 ```
-`onload` only means the script ran; the Wasm runtime may still be initializing. Always `await cv`.
+`onload` only means the script ran; the Wasm runtime may still be initializing.
+
+**Correction, measured with the real 4.13.0 release file (Remy `tests/fixtures/opencv-harness`; Arlo
+`tests/fixtures/worker-harness`; Vera `tests/fixtures/csp-probe`; decision D-002):** `cv` is an Emscripten **thenable
+Module, not a Promise** (`Module.then(f)` calls `f(Module)` on init). So:
+
+| Pattern | Result |
+|---|---|
+| `cv = (cv instanceof Promise) ? await cv : cv` | `instanceof Promise` is false, `cv` used before init: `cv.Mat is not a constructor` |
+| `cv = await cv` | never settles (resolved value is thenable, `then` is called again forever); the worker spins |
+| `new Promise(r => cv.then(m => { delete m.then; r(m); }))` | ready in about 200-310 ms |
+
+The only allowed pattern: if `self.cv.Mat` exists use it, else
+`new Promise(r => self.cv.then(m => { delete m.then; r(m); }))`. Never `await cv`.
 
 ## In a Web Worker (this app)
 The file's UMD wrapper has a worker branch (`else if (typeof importScripts === 'function') { root.cv = factory(); }`),
 so a **classic** worker can do:
 ```js
 importScripts('vendor/opencv/4.13.0/opencv.js');
-self.cv = (cv instanceof Promise) ? await cv : cv;   // inside an async function
+self.cv = (typeof self.cv.Mat === 'function') ? self.cv      // already initialized
+  : await new Promise(r => self.cv.then(m => { delete m.then; r(m); }));   // D-002; NOT `await cv`
 ```
 
 ## Build options worth knowing (js_setup)

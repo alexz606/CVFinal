@@ -11,7 +11,7 @@ library that survives page refreshes. Deployed as a **static site on Netlify**.
 
 | # | File | Covers |
 |---|---|---|
-| 01 | [OpenCV.js functions & loading](01-opencv-js-functions.md) | Getting/loading `opencv.js`, readiness (`await cv`, `onRuntimeInitialized`), exact JS signatures of `imread`, `imshow`, `cvtColor`, `GaussianBlur`, `kmeans`, `Canny`, `adaptiveThreshold`, `findContours`, `approxPolyDP`, `getPerspectiveTransform`, `warpPerspective`; worker gotchas; reference palette pipeline |
+| 01 | [OpenCV.js functions & loading](01-opencv-js-functions.md) | Getting/loading `opencv.js`, readiness (`cv.then` thenable pattern, D-002), exact JS signatures of `imread`, `imshow`, `cvtColor`, `GaussianBlur`, `kmeans`, `Canny`, `adaptiveThreshold`, `findContours`, `approxPolyDP`, `getPerspectiveTransform`, `warpPerspective`; worker gotchas; reference palette pipeline |
 | 02 | [WebAssembly, memory & Web Workers](02-webassembly-memory-workers.md) | Why Wasm is fast, SIMD/threads support, why every `cv.Mat` must be `delete()`d, heap sizes, worker architecture with transfer + watchdog |
 | 03 | [IndexedDB storage](03-indexeddb-storage.md) | Schema (photos Blobs, palettes, settings, history), versions/migrations, `blocked`/`versionchange`, transactions & auto-commit, quotas, eviction, `persist()`/`estimate()` |
 | 04 | [Netlify deployment](04-netlify-deployment.md) | Layout, `netlify.toml`/`_headers`, opencv.js size, MIME (`application/wasm`), compression, caching strategy, HTTPS/webcam, checklist |
@@ -23,7 +23,11 @@ library that survives page refreshes. Deployed as a **static site on Netlify**.
 
 1. **Engine:** self-host the official OpenCV **4.13.0** `opencv.js` (single 10.96 MB file, Wasm
    embedded, single-threaded) at `public/vendor/opencv/4.13.0/opencv.js`.
-2. **Readiness:** in 4.13.0 the global `cv` is a **Promise** → `cv = (cv instanceof Promise) ? await cv : cv`.
+2. **Readiness (corrected, D-002):** the tutorial says `cv` is promise-typed, but in the real 4.13.0 release file the global
+   `cv` is an Emscripten **thenable Module, not a Promise**. `(cv instanceof Promise) ? await cv : cv` uses `cv` before init
+   (`cv.Mat is not a constructor`); `await cv` never settles (the worker spins). The only allowed pattern: use `self.cv` if
+   `self.cv.Mat` already exists, else `new Promise(r => self.cv.then(m => { delete m.then; r(m); }))`. Evidence: Remy
+   (`tests/fixtures/opencv-harness`), Arlo (`tests/fixtures/worker-harness`), Vera (`tests/fixtures/csp-probe`).
 3. **Core algorithm:** `cv.kmeans` on an N×3 `CV_32F` sample Mat (Lab color space, K≈6,
    `KMEANS_PP_CENTERS`, criteria EPS+MAX_ITER 20/1.0, 3 attempts), after `cv.resize`/downscale to
    ~256 px and a light `cv.GaussianBlur`. The palette = cluster centers sorted by pixel share.
