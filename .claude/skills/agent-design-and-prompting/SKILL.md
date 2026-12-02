@@ -1,0 +1,38 @@
+---
+name: agent-design-and-prompting
+description: "Write and tune Claude Code subagents (.claude/agents/*.md) and skills (.claude/skills/*/SKILL.md) for this team: frontmatter rules, skills preloading, tool limits, handoff contracts and retrospectives. Use when adding, fixing or improving an agent or skill."
+---
+
+# Agent design and prompting
+
+Owner: `meta-agent` · Used by: `orchestrator`
+
+Source: https://code.claude.com/docs/en/sub-agents and https://code.claude.com/docs/en/skills
+
+## Subagent files (`.claude/agents/<name>.md`)
+- YAML frontmatter must start on line 1. Required: `name` (no `:`; lowercase-hyphen ids) and
+  `description` (when to delegate; keep it short — all descriptions share a 15,000-token budget).
+- Useful fields: `tools` / `disallowedTools`, `model` (`inherit`, `sonnet`, `opus`, ...),
+  `skills` (list; full content of each is **preloaded at startup**, max 32), `color`,
+  `effort`, `maxTurns`, `memory`, `isolation: worktree`.
+- Field names are camelCase and must match exactly — unknown fields are silently ignored.
+- The body is the subagent's system prompt. Subagents start fresh: they get their prompt,
+  the delegation message, CLAUDE.md files, git status and preloaded skills — not the parent
+  conversation.
+- Team rule: only the `orchestrator` has the `Agent` tool. Experts set
+  `disallowedTools: Agent` so all handoffs go through the orchestrator.
+
+## Skill files (`.claude/skills/<name>/SKILL.md`)
+- Directory name = command name (`/opencv-js-api`). Frontmatter `description` first sentence =
+  key use case (description + `when_to_use` are truncated at 1,536 characters).
+- Do **not** set `disable-model-invocation: true` on skills that agents preload — such skills
+  cannot be preloaded.
+- Keep `SKILL.md` focused; put long references in sibling files and link them.
+
+## Changing the team
+1. Edit `docs/expert-roster.md` (roles, skill matrix) first — it is the source of truth.
+2. Update the agent's `skills:` list and the skill files to match.
+3. Validate: `claude plugin validate .claude/agents` (parses frontmatter), or run
+   `claude --debug` and search the debug log for skipped files / unrecognized fields.
+4. Retro (phase 5): collect what went wrong from handoff reports; turn repeated mistakes into
+   explicit rules in the relevant skill, not in long agent prompts.

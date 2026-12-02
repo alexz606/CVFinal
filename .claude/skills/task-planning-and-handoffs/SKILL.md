@@ -1,0 +1,43 @@
+---
+name: task-planning-and-handoffs
+description: "Plan work as small owned tasks, run independent experts in parallel, route every handoff through the orchestrator, and enforce phase gates. Use when splitting work, assigning agents, merging results or deciding what runs next."
+---
+
+# Task planning and handoffs
+
+Owner: `orchestrator` · Used by: `meta-agent`
+
+## Task format
+Every task you hand to an expert contains:
+- **Goal**: one sentence, testable.
+- **Owner**: one agent id (see `docs/expert-roster.md`).
+- **Inputs**: files, doc sections, outputs of earlier tasks (paste the relevant parts —
+  subagents start with a fresh context and do not see this conversation).
+- **Outputs**: exact files/sections to create or change.
+- **Done when**: acceptance checks.
+- **Out of scope**: what not to touch (avoids two experts editing the same file).
+
+## Parallel by default
+- Launch independent tasks **in the same turn** as parallel subagents.
+  Examples: during Design, `ux-designer-apple-hig`, `ui-designer-apple-liquid-glass`,
+  `color-science-expert` and `accessibility-expert` can work at once; during Build,
+  `indexeddb-expert` (db module), `wasm-expert` (worker runtime) and `opencv-js-expert`
+  (pipeline) work in parallel on separate files.
+- Run tasks one after another only when one needs another's output (e.g. the worker message
+  protocol from `wasm-expert` before `frontend-engineer` wires the client).
+- Give parallel agents **disjoint files**. If two must touch one file, sequence them.
+
+## Handoffs go through the orchestrator
+- Experts do not spawn or message each other. Each ends with a **Handoff report**
+  (format in `CLAUDE.md`); the orchestrator reads it, decides, and passes the needed context to
+  the next agent.
+- When reports conflict (e.g. Liquid Glass translucency vs. contrast), the orchestrator asks the
+  owners named in the roster, decides, and records the decision in `docs/decisions.md`.
+
+## Phase gates (from the roster)
+0 Team setup (meta) → 1 Design (Wren leads) → 2 Build → 3 Test (QA leads) → 4 Deploy
+(Netlify engineer leads) → 5 Retro (meta). Do not start a phase until the previous gate's exit
+criteria in `docs/expert-roster.md` §4 are met and written down.
+
+## Keep context small
+Ask experts for short summaries (what changed, where, risks), not full file dumps.

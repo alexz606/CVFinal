@@ -7,6 +7,9 @@ no servers and no API keys. OpenCV.js does the computer vision, WebAssembly make
 runs in a Web Worker, and IndexedDB keeps the scan library (photos + palettes).
 Research context for every agent: [`docs/README.md`](README.md) and files 01–05.
 
+**Implemented as Claude Code project subagents** in `.claude/agents/` (13 files). The 26 skills are in
+`.claude/skills/<skill>/SKILL.md`, and each agent preloads its skills through `skills:`. How the team runs is described in [`CLAUDE.md`](../CLAUDE.md).
+
 ---
 
 ## 1. The team
