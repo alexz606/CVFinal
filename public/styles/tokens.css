@@ -146,7 +146,7 @@
 }
 
 @media (max-width: 359.98px) {
-  :root { --swatch-min: 80px; }         /* 3 columns fit at 320 px with 24 px of slack (3x80 + 2x12 gaps + 2x16 gutters) */
+  :root { --swatch-min: 80px; --grid-min: 132px; }         /* 3 columns fit at 320 px with 24 px of slack (3x80 + 2x12 gaps + 2x16 gutters) */
 }
 @media (max-width: 719.98px) {
   :root { --bar-stack-h: 108px; }       /* brand row 56 + nav row 44 + gap 8 */
@@ -296,12 +296,12 @@ body {
 }
 
 /* Focus ring: visible on glass, swatches and photos (gap + ring). Never remove without replacing. */
-:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
   box-shadow: 0 0 0 calc(var(--focus-offset) + 1px) var(--focus-gap);
 }
-:where(a, button, input, select, textarea, summary, [tabindex]):focus:not(:focus-visible) { outline: none; }
+:where(a, button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"])):focus:not(:focus-visible) { outline: none; }
 
 .visually-hidden {
   position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
@@ -487,6 +487,7 @@ dialog.glass-thick, dialog.surface {
    Selected = 2 px --ink ring + --surface fill + a check mark + weight 600 (more than color or fill: WCAG 1.4.1, 1.4.11).
    Track boundary uses --control-edge (>= 3:1). The native radio keeps keyboard behavior; it is transparent but covers its label. */
 .segmented {
+  width: fit-content; max-width: 100%; justify-self: start;   /* never stretch to the row (grid/flex parents) */
   display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 2px; min-width: 0;
   background: var(--fill); border: var(--control-edge-w) solid var(--control-edge); border-radius: var(--radius-pill);
 }

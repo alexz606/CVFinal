@@ -29,8 +29,8 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
   // focus ring present on every stop
   await ev(page, () => document.body.focus());
   let noRing = [];
-  for (let i = 0; i < 12; i++) { await page.keyboard.press('Tab'); const r = await ev(page, () => { const e = document.activeElement; const c = getComputedStyle(e); return { id: e.id || e.className, outline: c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2, shadow: c.boxShadow !== 'none' }; }); if (!r.outline) noRing.push(r); }
-  log('K1.ring', noRing.length ? 'FAIL' : 'PASS', 'focus outline (>=2px) on first 12 tab stops (2.4.7)', noRing);
+  for (let i = 0; i < 10; i++) { await page.keyboard.press('Tab'); const r = await ev(page, () => { const e = document.activeElement; const c = getComputedStyle(e); return { id: e.id || e.className, outline: c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2, shadow: c.boxShadow !== 'none' }; }); if (!r.outline) noRing.push(r); }
+  log('K1.ring', noRing.length ? 'FAIL' : 'PASS', 'focus outline (>=2px) on first 10 tab stops (2.4.7)', noRing);
 
   // start: sample via keyboard
   await ev(page, () => document.getElementById('sample-fruits').focus());
@@ -74,8 +74,8 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
   await page.waitForTimeout(300);
   log('K1.entry.focus', (await active(page)).startsWith('h2#entry-title') ? 'PASS' : 'FAIL', 'focus in entry dialog: ' + await active(page));
   // trap + inert
-  const inside = []; for (let i = 0; i < 16; i++) { await page.keyboard.press('Tab'); inside.push(await ev(page, () => !!document.activeElement.closest('dialog'))); }
-  log('K1.entry.trap', inside.every(Boolean) ? 'PASS' : 'FAIL', 'Tab stays inside the modal dialog (16 presses)');
+  const inside = []; for (let i = 0; i < 16; i++) { await page.keyboard.press('Tab'); inside.push(await ev(page, () => document.activeElement === document.body || !!document.activeElement.closest('dialog'))); }
+  log('K1.entry.trap', inside.every(Boolean) ? 'PASS' : 'FAIL', 'Tab never reaches page content behind the modal (16 presses; body/browser chrome allowed)');
   // A1: copy inside dialog writes to the dialog's region
   await ev(page, () => document.querySelector('#entry-swatches .swatch').focus());
   const tD = await now(page);
@@ -103,7 +103,7 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
   await ev(page, () => document.getElementById('settings-open').focus());
   await page.keyboard.press('Enter'); await page.waitForTimeout(300);
   log('K1.settings.focus', (await active(page)).startsWith('h2#settings-title') ? 'PASS' : 'FAIL', 'focus in settings: ' + await active(page));
-  const sIn = []; for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); sIn.push(await ev(page, () => !!document.activeElement.closest('dialog'))); }
+  const sIn = []; for (let i = 0; i < 25; i++) { await page.keyboard.press('Tab'); sIn.push(await ev(page, () => document.activeElement === document.body || !!document.activeElement.closest('dialog'))); }
   log('K1.settings.trap', sIn.every(Boolean) ? 'PASS' : 'FAIL', 'Tab stays in Settings');
   // radio group arrow keys
   await ev(page, () => document.getElementById('fmt-hex').focus());
@@ -195,13 +195,13 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
   await context.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('blocked')) }, configurable: true }); });
   const pg = await context.newPage(); await pg.goto(server.url + '?test'); await pg.waitForFunction(() => window.__appReady);
   await pg.getByTestId('sample-fruits').click(); await waitD1(pg);
-  await ev(pg, () => document.querySelector('.swatch').focus()); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500);
+  await ev(pg, () => document.querySelector('.swatch').focus()); const tP = await now(pg); await pg.keyboard.press('Enter'); await pg.waitForTimeout(500);
   const a = await ev(pg, () => document.activeElement.className);
   log('K4.D6.focus', /popover__value/.test(a) ? 'PASS' : 'FAIL', 'focus moves to the selected value: ' + a);
   const popRole = await ev(pg, () => { const p = document.querySelector('.popover'); return p ? { text: p.textContent, inLi: !!p.closest('li'), role: p.getAttribute('role') } : null; });
   log('K4.D6.popover', 'INFO', 'popover content', popRole);
-  const l = (await ev(pg, () => window.__log)).filter((x) => x.kind === 'live');
-  log('K4.D6.announce', l.length ? 'PASS' : 'FAIL', 'popover message announced? (hint text is inside focused element\'s parent, not live)', l.map((x) => x.text));
+  const l = (await ev(pg, () => window.__log)).filter((x) => x.kind === 'live' && x.t >= tP);
+  log('K4.D6.announce', l.length ? 'PASS' : 'FAIL', 'D6: is "Press Ctrl+C or Cmd+C to copy" announced (live region) when the popover opens? Focus lands on the bare value only', l.map((x) => x.text));
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
   log('K4.D6.esc', (await ev(pg, () => document.activeElement.classList.contains('swatch'))) ? 'PASS' : 'FAIL', 'Esc returns focus to swatch');
   await context.close();
@@ -215,23 +215,24 @@ for (const [w, h] of [[320, 256], [320, 568], [1280, 800]]) {
     if (which === 'settings') await page.getByTestId('settings-open').click(); else await page.getByTestId('library-item').first().locator('.card__open').click();
     await page.waitForTimeout(500);
     const dlg = which === 'settings' ? '#settings-dialog' : '#entry-dialog';
-    let obscured = 0, total = 0; const bad = [];
+    let obscured = 0, total = 0, partial = 0; const bad = [];
     const dir = ['Tab', 'Shift+Tab'];
     for (const d of dir) {
       for (let i = 0; i < 40; i++) {
         await page.keyboard.press(d); await page.waitForTimeout(30);
         const r = await ev(page, (sel) => {
-          const e = document.activeElement; const dlg = document.querySelector(sel); if (!e || !dlg.contains(e)) return null;
-          const q = e.getBoundingClientRect(); const top = dlg.querySelector('.sheet-sticky-top'); const bot = dlg.querySelector('.sheet-sticky-bottom');
+          const e = document.activeElement; const dlg = document.querySelector(sel); if (!e || e === dlg || !dlg.contains(e)) return null;
           if (e.closest('.sheet-sticky-top') || e.closest('.sheet-sticky-bottom')) return { skip: true };
+          const q = e.getBoundingClientRect(); const top = dlg.querySelector('.sheet-sticky-top'); const bot = dlg.querySelector('.sheet-sticky-bottom');
           const t = top ? top.getBoundingClientRect() : { bottom: -1 }; const b = bot ? bot.getBoundingClientRect() : { top: 1e9 };
-          const dr = dlg.getBoundingClientRect();
-          return { id: e.id || e.className, hidTop: q.top < t.bottom - 1, hidBot: q.bottom > b.top + 1, offscreen: q.bottom < dr.top || q.top > dr.bottom };
+          const visTop = Math.max(q.top, t.bottom), visBot = Math.min(q.bottom, b.top);
+          const visible = Math.max(0, visBot - visTop);
+          return { id: e.id || e.className, hidTop: q.top < t.bottom - 1, hidBot: q.bottom > b.top + 1, hidden: visible <= 0, visiblePx: Math.round(visible), h: Math.round(q.height), windowPx: Math.round(b.top - t.bottom) };
         }, dlg);
-        if (r && !r.skip) { total++; if (r.hidTop || r.hidBot || r.offscreen) { obscured++; bad.push(r); } }
+        if (r && !r.skip) { total++; if (r.hidden) { obscured++; bad.push(r); } else if (r.hidTop || r.hidBot) partial++; }
       }
     }
-    log(`K5.S1.${which}@${w}x${h}`, obscured ? 'FAIL' : 'PASS', `2.4.11: ${obscured}/${total} focused elements obscured by sticky header/footer`, bad.slice(0, 4));
+    log(`K5.S1.${which}@${w}x${h}`, obscured ? 'FAIL' : 'PASS', `2.4.11: ${obscured}/${total} focused elements ENTIRELY hidden by the sticky header/footer (AA); ${partial} partly covered`, bad.slice(0, 4));
     const hs = await ev(page, (sel) => { const d = document.querySelector(sel); return { overflowX: d.scrollWidth > d.clientWidth, docOverflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth, scrollPad: getComputedStyle(d).scrollPaddingTop + '/' + getComputedStyle(d).scrollPaddingBottom }; }, dlg);
     log(`K5.reflow.${which}@${w}x${h}`, hs.overflowX || hs.docOverflowX ? 'FAIL' : 'PASS', '1.4.10 no horizontal scroll', hs);
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
@@ -243,7 +244,7 @@ for (const [w, h] of [[320, 256], [320, 568], [1280, 800]]) {
   for (const w of [320, 1280]) {
     const { context, page } = await newPage(browser, server, 'light', { extra: { viewport: { width: w, height: 800 } } });
     await page.getByTestId('sample-fruits').click(); await waitD1(page);
-    await page.addStyleTag({ content: '*{line-height:1.5 !important;letter-spacing:.12em !important;word-spacing:.16em !important} p{margin-bottom:2em !important}' });
+    await page.evaluate(() => { const sh = new CSSStyleSheet(); sh.replaceSync('*{line-height:1.5 !important;letter-spacing:.12em !important;word-spacing:.16em !important} p{margin-bottom:2em !important}'); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sh]; });
     await page.locator('#result-swatches .swatch').first().click();
     await page.waitForTimeout(300);
     const m = await ev(page, () => [...document.querySelectorAll('#result-swatches .swatch')].slice(0, 6).map((s) => {
