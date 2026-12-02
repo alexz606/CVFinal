@@ -129,3 +129,18 @@ test('color names', () => {
     assert.equal(colorName(rgb), name, hex);
   }
 });
+
+test('drop tiny edge clusters (< 1 %): share goes to the nearest kept color, sum preserved', () => {
+  // shape taken from the measured navy/orange fixture (0.4 % blur-edge clusters)
+  const raw = [
+    { rgb: [29, 53, 87], share: 0.695 }, { rgb: [246, 127, 0], share: 0.293 },
+    { rgb: [162, 98, 34], share: 0.004 }, { rgb: [86, 72, 64], share: 0.004 }, { rgb: [222, 119, 10], share: 0.004 },
+  ];
+  const out = finalizePalette(raw);
+  assert.equal(out.length, 2);
+  near(out.reduce((s, p) => s + p.share, 0), 1, 1e-12);
+  assert.deepEqual(out.map((p) => p.hex), ['#1d3557', '#f67f00']);
+  assert.ok(out[1].share > 0.297 && out[0].share > 0.695); // 222,119,10 -> orange, brownish -> nearest
+  assert.equal(finalizePalette(raw, { minShare: 0 }).length, 5);
+  assert.equal(finalizePalette([{ rgb: [1, 2, 3], share: 0.005 }]).length, 1); // never empties the palette
+});

@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Palette review harness</title>
+<!-- Serve the REPO ROOT: node knowledge/_tools/run-in-chromium.mjs . tests/fixtures/palette-review/index.html
+     Prints "RAW <name> <json>" lines. Finish them with: node tests/fixtures/palette-review/review.mjs < output -->
+<pre id="out">running…</pre>
+<script>
+  const worker = new Worker('worker.js');
+  const t = setTimeout(() => { window.__result = { ok: false, log: ['timed out'] }; }, 55000);
+  worker.onmessage = (e) => { clearTimeout(t); document.getElementById('out').textContent = 'done'; window.__result = e.data; };
+  worker.onerror = (e) => { clearTimeout(t); window.__result = { ok: false, log: ['worker error: ' + e.message] }; };
+</script></html>

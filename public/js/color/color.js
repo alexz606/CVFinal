@@ -136,10 +136,26 @@ export function mergeNearDuplicates(raw, mergeDeltaE = DEFAULT_MERGE_DELTA_E) {
   });
 }
 
+// Drop noise: entries below minShare (blur/antialias edge clusters between two real colours, measured at about
+// 0.2-0.8 % on the synthetic fixtures) are removed and their share goes to the nearest kept color, so shares
+// still sum to the original total. Never removes the largest entry. minShare 0 disables.
+export const DEFAULT_MIN_SHARE = 0.01;
+export function dropTinyClusters(items, minShare = DEFAULT_MIN_SHARE) {
+  if (!(minShare > 0) || items.length < 2) return items;
+  const sorted = [...items].sort((x, y) => y.share - x.share);
+  const keep = sorted.filter((p, i) => i === 0 || p.share >= minShare).map((p) => ({ ...p }));
+  for (const p of sorted) {
+    if (keep.some((k) => k.rgb === p.rgb && k.lab === p.lab)) continue;
+    const nearest = keep.reduce((a, b) => (deltaE76(b.lab, p.lab) < deltaE76(a.lab, p.lab) ? b : a));
+    nearest.share += p.share;
+  }
+  return keep.sort((x, y) => y.share - x.share);
+}
+
 // finalizePalette(raw, {mergeDeltaE}) -> [{hex, rgb, lab, share, hsl, name, textColor, contrast}]
 // raw: [{rgb:[r,g,b], lab?, share}] from C2. Sorted by share desc. Does not mutate raw.
-export function finalizePalette(raw, { mergeDeltaE = DEFAULT_MERGE_DELTA_E } = {}) {
-  return mergeNearDuplicates(raw, mergeDeltaE).map(({ rgb, lab, share }) => ({
+export function finalizePalette(raw, { mergeDeltaE = DEFAULT_MERGE_DELTA_E, minShare = DEFAULT_MIN_SHARE } = {}) {
+  return dropTinyClusters(mergeNearDuplicates(raw, mergeDeltaE), minShare).map(({ rgb, lab, share }) => ({
     hex: formatColor(rgb, 'hex'),
     rgb,
     lab,
