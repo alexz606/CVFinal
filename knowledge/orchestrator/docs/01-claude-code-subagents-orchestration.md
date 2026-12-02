@@ -18,7 +18,13 @@
   definition, listing `Agent` in `tools` lets that subagent spawn subagents of its own while the depth limit allows it,
   but any type list inside the parentheses is ignored."
 - Nesting: "a subagent can spawn subagents of its own, up to three layers below the main conversation."
-  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` changes it. Experts set `disallowedTools: Agent`, so they can't spawn.
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` changes it. Experts set `disallowedTools: Agent, SendMessage`, so they can neither spawn nor message each other.
+
+## Models (see docs/agent-brains.md)
+Order of precedence (docs, "Choose a model"): 1) the per-invocation `model` parameter, 2) the `model` field in the
+subagent's definition, 3) `CLAUDE_CODE_SUBAGENT_MODEL`, 4) the parent's model. "By default, a nested subagent you define
+runs on the model of its parent … To run the nested subagent on another model, set its `model` field". So: every expert
+has an explicit `model:`, and **the orchestrator never passes `model` when spawning**. Check with `/tasks`.
 
 ## Running experts in parallel
 - Pattern "Run parallel research: For independent investigations, spawn multiple subagents to work simultaneously … Each

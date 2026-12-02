@@ -10,6 +10,7 @@ Checks:
   4. every agent id in docs/expert-roster.md exists as an agent file and vice versa
   5. only the orchestrator may spawn or message agents (experts: disallowedTools: Agent, SendMessage)
   6. every agent has a knowledge/<name>/ folder with docs/ and examples/, and a "Before you answer" section
+  7. every agent has an explicit model (opus/sonnet/haiku) and a "Who you are" section (docs/agent-brains.md)
 Requires PyYAML (pip install pyyaml).
 """
 import glob, os, re, sys
@@ -59,6 +60,8 @@ for p in glob.glob(".claude/agents/*.md"):
         if not os.path.isdir(os.path.join(kdir, sub)) or not os.listdir(os.path.join(kdir, sub)):
             errors.append(f"{name}: knowledge/{name}/{sub}/ missing or empty")
     if "## Before you answer" not in text: errors.append(f"{name}: missing 'Before you answer' section")
+    if fm.get("model") not in ("opus", "sonnet", "haiku"): errors.append(f"{name}: model must be opus, sonnet or haiku (docs/agent-brains.md)")
+    if "## Who you are" not in text: errors.append(f"{name}: missing 'Who you are' (name + personality) section")
 
 for s in set(skills) - used: errors.append(f"skill {s} is not used by any agent")
 

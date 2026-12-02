@@ -19,21 +19,24 @@ Research lives in `docs/` (start with `docs/README.md`). The team design is `doc
 13 project subagents in `.claude/agents/`. Each one preloads its skills from `.claude/skills/`
 through the `skills:` field.
 
-| Agent | Role |
-|---|---|
-| `orchestrator` | Runs the team: plans, delegates, routes handoffs, decides, signs off phase gates, pushes to `main` |
-| `meta-agent` | Builds and maintains the agents and skills; runs retrospectives |
-| `opencv-js-expert` | Vision pipeline in the worker: `cv.kmeans` palette, optional crop to subject |
-| `wasm-expert` | opencv.js loading and readiness, worker runtime, Wasm memory, performance |
-| `indexeddb-expert` | `db.js`: schema and migrations, transactions, Blobs, quota, export and import |
-| `ui-designer-apple-liquid-glass` (**Sable**) | Liquid Glass visual design, tokens, component specs |
-| `ux-designer-apple-hig` (**Wren**) | HIG flows, every screen state, error and recovery UX, copy |
-| `frontend-engineer` | Static HTML/CSS/ES-module app, upload and camera, wiring UI ↔ worker ↔ DB |
-| `color-science-expert` | Palette quality: Lab, ΔE merging, ordering, formats, label contrast |
-| `accessibility-expert` | WCAG 2.2 AA reviews, fixes and audits |
-| `qa-test-engineer` | Unit, Playwright E2E, migration, leak and hang tests; cross-browser checks |
-| `netlify-deploy-engineer` | `netlify.toml`, headers, caching, deploys |
-| `privacy-security-reviewer` | CSP and security headers; keeps the promise that nothing leaves the device |
+| Agent | Name | Model | Role |
+|---|---|---|---|
+| `orchestrator` | **Juno** | opus | Runs the team: plans, delegates, routes handoffs, decides, signs off phase gates, pushes to `main` |
+| `meta-agent` | **Sage** | sonnet | Builds and maintains the agents, skills and knowledge; runs retrospectives |
+| `opencv-js-expert` | **Remy** | opus | Vision pipeline in the worker: `cv.kmeans` palette, optional crop to subject |
+| `wasm-expert` | **Arlo** | opus | opencv.js loading and readiness, worker runtime, Wasm memory, performance |
+| `indexeddb-expert` | **Quinn** | sonnet | `db.js`: schema and migrations, transactions, Blobs, quota, export and import |
+| `ui-designer-apple-liquid-glass` | **Sable** | sonnet | Liquid Glass visual design, tokens, component specs |
+| `ux-designer-apple-hig` | **Wren** | sonnet | HIG flows, every screen state, error and recovery UX, copy |
+| `frontend-engineer` | **Milo** | sonnet | Static HTML/CSS/ES-module app, upload and camera, wiring UI ↔ worker ↔ DB |
+| `color-science-expert` | **Iris** | sonnet | Palette quality: Lab, ΔE merging, ordering, formats, label contrast |
+| `accessibility-expert` | **Noor** | sonnet | WCAG 2.2 AA reviews, fixes and audits |
+| `qa-test-engineer` | **Tess** | sonnet | Unit, Playwright E2E, migration, leak and hang tests; cross-browser checks |
+| `netlify-deploy-engineer` | **Kit** | haiku | `netlify.toml`, headers, caching, deploys |
+| `privacy-security-reviewer` | **Vera** | sonnet | CSP and security headers; keeps the promise that nothing leaves the device |
+
+Models, names and personalities (and why each model was chosen) are in `docs/agent-brains.md`. The orchestrator
+never passes a `model` parameter when spawning an expert, so each agent's own `model:` field applies.
 
 Skills (26) are listed with their owners and the agents that share them in
 `docs/expert-roster.md` §2–3.
