@@ -16,6 +16,7 @@ library that survives page refreshes. Deployed as a **static site on Netlify**.
 | 03 | [IndexedDB storage](03-indexeddb-storage.md) | Schema (photos Blobs, palettes, settings, history), versions/migrations, `blocked`/`versionchange`, transactions & auto-commit, quotas, eviction, `persist()`/`estimate()` |
 | 04 | [Netlify deployment](04-netlify-deployment.md) | Layout, `netlify.toml`/`_headers`, opencv.js size, MIME (`application/wasm`), compression, caching strategy, HTTPS/webcam, checklist |
 | 05 | [Hangs & DevTools fixes](05-troubleshooting-hangs-devtools.md) | Stuck worker, blocked DB upgrade, memory leaks, quota, stale deploys; Chrome DevTools Application/IndexedDB/Storage/Clear site data steps |
+| — | [Expert roster](expert-roster.md) | The 13 agents that design, build, test and deploy the app; their jobs, shared skills (matrix) and phase leads |
 
 ## Key decisions (TL;DR)
 
