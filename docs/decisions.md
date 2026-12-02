@@ -71,7 +71,7 @@ thenable). Vera's probe saw the same.
 Decision: the only allowed readiness pattern is
 `const cvReady = new Promise(r => self.cv.then(m => { delete m.then; r(m); }))` (or skip waiting if `self.cv.Mat` already
 exists). Arlo implements it in `worker.js`. Sage corrects docs/README §2, docs/01 §2, knowledge/opencv-js-expert/docs/01 and
-the skills `opencv-js-api` and `wasm-loading-and-readiness` (Batch 5).
+the skills `opencv-js-api` and `wasm-loading-and-readiness`. Done by Sage in task 3d (verify-all 23/23, incl. the 3 OpenCV examples in Chromium).
 
 ## D-003 — CSP (2026-12-02)
 Evidence: Vera, `tests/fixtures/csp-probe`, Chromium: `'wasm-unsafe-eval'` alone fails in the worker (EvalError at
@@ -140,3 +140,21 @@ under reduced motion, dialog scroll at 320 px) go to Sable after her first pass.
   Immutable caching stays only on the versioned vendor path.
 - Sable's token changes are accepted: dark glass alpha .84, dark `--ink-2` #d1d1d6, light `--ink-2` #34343a, focus
   #004aa8, swatch min 88 px. Evidence: 303 rendered-pixel checks, 0 failures.
+
+## D-009 — Error codes, clamps, banners, build details (2026-12-02)
+- C1a (Arlo): `E_BUSY` (queue cap of 8 jobs) is added to the C1 codes. The UI disables Add while working, so it should
+  never appear. If it does, `app.js` shows E4.
+- C1b (Arlo/Remy): `E_NO_PIXELS` stays a separate code. `app.js` maps it to Wren's input-validation message for an
+  unreadable or empty image (F series), or E4 if none fits. Milo states the mapping in his report.
+- C1c: the code is authoritative and supersedes the numbers in D-008 A1. Worker clamps: `maxSide ≤ 512` (default 256),
+  `resultMaxSide ≤ 2048`, `k ≤ 16` (UI range still 3–10), decode ≤ 4096 px long side, k-means samples ≤ 65,536
+  (fixed stride), recycle when the heap is above 512 MiB. Evidence: Remy and Arlo, 4096² worst case ≤ 1.49 s,
+  heap top 86.8 MiB.
+- S8 (Sable vs Wren, Noor recommends Sable): adopt Sable's mapping. U1 and U2 are `role="status"` banners, at most 2
+  banners are visible, and the rest collapse into "[n more]". E1 keeps its alert, per Noor's A2 rule 4 (focus moves to
+  the primary button). Wren's spec follows this.
+- M1 (Milo): accepted. D1 shows "Take photo" beside "Add another photo" when a camera exists.
+- M2 (Milo): accepted. While working, the Add panel stays visible in compact form, its buttons are `aria-disabled`
+  with the reason in `aria-describedby` (meets Sable's spec and Noor's A9).
+- M3 (Milo): accepted. The H1 engine line is hidden once ready, with no "ready" announcement. Tests read `data-state`.
+- M4 (Milo): accepted. Details show only the code, a timestamp and the app name: no file names, paths or stacks.
