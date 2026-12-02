@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sheet as a modal dialog: focus in, Esc, focus back; reduced motion/transparency</title>
+<style>
+  :root { --glass: rgb(255 255 255 / .55); --blur: 24px; --dur: 280ms; }
+  dialog { border: 0; border-radius: 24px; padding: 24px; background: var(--glass);
+           backdrop-filter: blur(var(--blur)); transition: opacity var(--dur); }
+  @media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }
+  @media (prefers-reduced-transparency: reduce) { :root { --glass: #ffffff; --blur: 0px; } }
+</style>
+<main>
+  <button id="open">Settings</button>
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <h2 id="sheet-title">Settings</h2>
+    <label>Palette size <input id="k" type="number" min="3" max="10" value="6"></label>
+    <button id="close">Done</button>
+  </dialog>
+</main>
+<script type="module">
+// Example 02 — use the native <dialog> with showModal() for sheets: the browser moves focus into it,
+// makes the rest inert, closes on Esc, and returns focus to the opener on close. Motion and glass
+// come from CSS variables that collapse under prefers-reduced-motion / prefers-reduced-transparency.
+// Sources: MDN HTMLDialogElement (showModal, close, cancel), WCAG 2.2 2.1.1 Keyboard, 2.4.7 Focus Visible,
+//          MDN prefers-reduced-motion, prefers-reduced-transparency.
+// Run twice: normally, and with the runner's --reduced-motion flag (Playwright media emulation).
+const log = []; const say = (s) => log.push(s);
+const open = document.getElementById('open'), sheet = document.getElementById('sheet');
+open.addEventListener('click', () => sheet.showModal());
+document.getElementById('close').addEventListener('click', () => sheet.close());
+
+open.focus(); open.click();
+say(`open: dialog.open=${sheet.open}, focus inside dialog=${sheet.contains(document.activeElement)} (${document.activeElement.id})`);
+open.focus();                                   // content behind a modal dialog is inert: focus must not move there
+const inertOk = document.activeElement !== open;
+say(`background button focusable while modal: ${!inertOk}`);
+sheet.dispatchEvent(new Event('cancel', { cancelable: true }));        // what Esc fires
+sheet.close();                                                         // default action of cancel
+await new Promise((r) => setTimeout(r, 0));
+say(`after Esc/close: dialog.open=${sheet.open}, focus returned to opener=${document.activeElement === open}`);
+
+const cs = getComputedStyle(document.documentElement);
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+say(`prefers-reduced-motion=${reducedMotion} -> --dur=${cs.getPropertyValue('--dur').trim()}`);
+window.__result = {
+  ok: inertOk && !sheet.open && document.activeElement === open && cs.getPropertyValue('--dur').trim() === (reducedMotion ? '0ms' : '280ms'),
+  log,
+};
+</script>
+</html>

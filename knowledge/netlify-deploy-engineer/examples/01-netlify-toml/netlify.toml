@@ -1,0 +1,29 @@
+# Example netlify.toml for the Color Palette Extractor (static, no build step, no functions).
+# Syntax: https://docs.netlify.com/build/configure-builds/file-based-configuration/
+#         https://docs.netlify.com/manage/routing/headers/
+[build]
+  publish = "public"
+  command = ""
+
+# Versioned vendor files never change at the same URL -> cache for a year, no revalidation.
+[[headers]]
+  for = "/vendor/opencv/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Only if a split OpenCV build (opencv_js.wasm) is ever used: streaming compile needs this MIME type.
+[[headers]]
+  for = "/*.wasm"
+  [headers.values]
+    Content-Type = "application/wasm"
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Security headers for every response. CSP: see knowledge/privacy-security-reviewer (the opencv.js
+# worker needs 'wasm-unsafe-eval'; whether it also needs 'unsafe-eval' must be tested with the real file).
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"

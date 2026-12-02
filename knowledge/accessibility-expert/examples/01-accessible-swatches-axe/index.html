@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Accessible palette swatches, checked with axe-core</title>
+<style>
+  ul { display: flex; gap: 8px; list-style: none; padding: 0; }
+  .swatch { width: 96px; height: 96px; border-radius: 16px; border: 1px solid rgb(0 0 0 / .25);
+            font: 600 15px system-ui, sans-serif; cursor: pointer; }
+  .swatch:focus-visible { outline: 3px solid #0a84ff; outline-offset: 3px; }
+  .bad { width: 96px; height: 96px; font: 13px system-ui; color: #ccc; }
+</style>
+<main>
+  <h1>Palette</h1>
+  <!-- GOOD: a list of real buttons; the accessible name says color name, hex, share and action;
+       label text color chosen by contrast (black/white, >= 4.5:1). -->
+  <section id="good" aria-labelledby="good-h">
+    <h2 id="good-h">Good markup</h2>
+    <ul>
+      <li><button class="swatch" style="background:#e63946;color:#000" aria-label="Red, #e63946, 50 percent. Copy hex">#e63946</button></li>
+      <li><button class="swatch" style="background:#1d3557;color:#fff" aria-label="Navy, #1d3557, 33 percent. Copy hex">#1d3557</button></li>
+      <li><button class="swatch" style="background:#f1faee;color:#000" aria-label="Off-white, #f1faee, 17 percent. Copy hex">#f1faee</button></li>
+    </ul>
+    <p role="status" id="announce"></p>
+  </section>
+  <!-- BAD: clickable divs without a role/name, and light-gray text on a light swatch -->
+  <section id="bad" aria-labelledby="bad-h">
+    <h2 id="bad-h">Bad markup</h2>
+    <div style="display:flex;gap:8px">
+      <div class="bad" style="background:#f1faee" onclick="1">#f1faee</div>
+      <div class="bad" role="button" style="background:#e63946"></div>
+    </div>
+  </section>
+</main>
+<script src="/__axe.min.js"></script>
+<script type="module">
+// Example 01 — the swatch pattern the app should use, verified with axe-core (WCAG 2.x A/AA rules).
+// Sources: WCAG 2.2 Understanding 1.4.3 Contrast (Minimum), 4.1.2 Name, Role, Value, 4.1.3 Status Messages;
+//          axe-core README (axe.run with runOnly tags); MDN ARIA live regions.
+const log = []; const say = (s) => log.push(s);
+const opts = { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] } };
+const good = await axe.run('#good', opts);
+const bad = await axe.run('#bad', opts);
+say(`axe version ${axe.version}`);
+say(`GOOD section violations: ${good.violations.length}`);
+say(`BAD section violations: ${bad.violations.map((v) => `${v.id} (${v.nodes.length})`).join(', ')}`);
+
+// Copy feedback is announced through a polite status region (role=status => aria-live=polite)
+document.querySelector('#good .swatch').addEventListener('click', () => {
+  document.getElementById('announce').textContent = 'Copied #e63946';
+});
+document.querySelector('#good .swatch').click();
+say(`status region text after click: "${document.getElementById('announce').textContent}"`);
+
+const badIds = bad.violations.map((v) => v.id);
+window.__result = {
+  // Verified: a nameless role=button div is reported as aria-command-name (button-name is for <button>).
+  // NOT reported: the clickable <div> without any role — axe cannot see click handlers, so a manual
+  // keyboard pass is still required.
+  ok: good.violations.length === 0 && badIds.includes('color-contrast') && badIds.includes('aria-command-name'),
+  log,
+};
+</script>
+</html>

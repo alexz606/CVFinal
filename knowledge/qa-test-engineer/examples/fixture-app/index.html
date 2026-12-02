@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fixture app for QA examples</title>
+<!-- A miniature of the real app's architecture: a worker that loads an "engine" script with
+     importScripts and reports ready/fatal, a status line, a Retry button, and an IndexedDB save/list.
+     engine.js stands in for vendor/opencv/4.13.0/opencv.js. -->
+<p id="status" role="status">Preparing vision engine…</p>
+<button id="retry" hidden>Try again</button>
+<button id="save" data-testid="save">Save palette</button>
+<ul id="library" aria-label="Library"></ul>
+<script type="module">
+const status = document.getElementById('status'), retry = document.getElementById('retry');
+let worker, readyTimer;
+function startEngine() {
+  status.textContent = 'Preparing vision engine…'; retry.hidden = true;
+  worker = new Worker('worker.js');
+  readyTimer = setTimeout(() => fail('timeout'), 5000);
+  worker.onmessage = ({ data }) => {
+    if (data.type === 'ready') { clearTimeout(readyTimer); status.textContent = 'Ready'; }
+    if (data.type === 'fatal') fail(data.error);
+  };
+}
+function fail(reason) {
+  clearTimeout(readyTimer); worker?.terminate();
+  status.textContent = "Couldn't start the color engine."; status.dataset.reason = reason; retry.hidden = false;
+}
+retry.onclick = startEngine;
+startEngine();
+
+const db = await new Promise((res, rej) => {
+  const r = indexedDB.open('fixture-library', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('palettes', { keyPath: 'id', autoIncrement: true });
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+});
+async function render() {
+  const all = await new Promise((res) => { const r = db.transaction('palettes').objectStore('palettes').getAll(); r.onsuccess = () => res(r.result); });
+  const ul = document.getElementById('library'); ul.replaceChildren();
+  for (const p of all) { const li = document.createElement('li'); li.textContent = p.colors.join(' '); ul.append(li); }
+}
+document.getElementById('save').onclick = async () => {
+  const tx = db.transaction('palettes', 'readwrite');
+  tx.objectStore('palettes').add({ colors: ['#e63946', '#1d3557', '#f1faee'], createdAt: Date.now() });
+  await new Promise((r) => (tx.oncomplete = r));
+  await render();
+};
+await render();
+</script>
+</html>

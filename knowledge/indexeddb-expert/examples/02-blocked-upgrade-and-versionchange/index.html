@@ -1,0 +1,55 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IndexedDB: blocked upgrade and versionchange</title>
+<script type="module">
+// Example 02 — what happens when an old connection (e.g. another tab) is still open while the app
+// opens a higher version. Two connections in one page stand in for two tabs.
+// Sources: MDN "Version changes while a web app is open in another tab", IDBOpenDBRequest blocked event,
+//          IDBDatabase versionchange event.
+const log = []; const say = (s) => log.push(s);
+const NAME = 'example-versioning';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await new Promise((r) => { const d = indexedDB.deleteDatabase(NAME); d.onsuccess = d.onerror = r; });
+
+function open(version, { onUpgrade, onBlocked } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(NAME, version);
+    req.onupgradeneeded = (e) => onUpgrade?.(req.result, e);
+    req.onblocked = (e) => onBlocked?.(e);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+try {
+  // --- Case A: the old connection IGNORES versionchange -> the upgrade is blocked ---
+  const oldTab = await open(1, { onUpgrade: (db) => db.createObjectStore('photos', { keyPath: 'id' }) });
+  say(`old tab open at v${oldTab.version}`);
+  let blockedFired = false;
+  const upgrade = open(2, {
+    onBlocked: (e) => { blockedFired = true; say(`new tab: blocked (oldVersion=${e.oldVersion}, newVersion=${e.newVersion})`); },
+    onUpgrade: (db, e) => { say(`new tab: upgradeneeded ${e.oldVersion} -> ${e.newVersion}`); db.createObjectStore('settings', { keyPath: 'key' }); },
+  });
+  await wait(300);
+  say(`after 300 ms, upgrade still pending? ${blockedFired}`);
+  oldTab.close();                                   // user closes the old tab
+  const v2 = await upgrade;
+  say(`upgrade finished after old connection closed: v${v2.version}, stores=${[...v2.objectStoreNames].join(',')}`);
+
+  // --- Case B: the old connection HANDLES versionchange by closing -> no block ---
+  v2.onversionchange = (e) => { say(`v2 connection got versionchange ${e.oldVersion} -> ${e.newVersion}, closing`); v2.close(); };
+  let blockedB = false;
+  const v3 = await open(3, { onBlocked: () => { blockedB = true; }, onUpgrade: () => {} });
+  say(`v3 opened, blocked fired: ${blockedB}`);
+
+  // --- Case C: opening with a LOWER version than stored -> VersionError ---
+  let versionError = '';
+  try { await open(2); } catch (e) { versionError = e.name; }
+  say(`opening v2 after v3 exists -> ${versionError}`);
+  v3.close();
+
+  window.__result = { ok: blockedFired && !blockedB && v2.version === 2 && v3.version === 3 && versionError === 'VersionError', log };
+} catch (e) {
+  window.__result = { ok: false, log: [...log, `exception: ${e.name}: ${e.message}`] };
+}
+</script>

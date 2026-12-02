@@ -1,0 +1,6 @@
+{
+  "/index.html": { "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; worker-src 'self'; connect-src 'self'" },
+  "/worker-strict.js": { "Content-Security-Policy": "default-src 'self'; script-src 'self'" },
+  "/worker-wasm.js": { "Content-Security-Policy": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'" },
+  "/worker-eval.js": { "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-eval'" }
+}

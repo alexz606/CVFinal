@@ -19,8 +19,13 @@ Source: https://code.claude.com/docs/en/sub-agents and https://code.claude.com/d
 - The body is the subagent's system prompt. Subagents start fresh: they get their prompt,
   the delegation message, CLAUDE.md files, git status and preloaded skills — not the parent
   conversation.
-- Team rule: only the `orchestrator` has the `Agent` tool. Experts set
-  `disallowedTools: Agent` so all handoffs go through the orchestrator.
+- Team rule: only the `orchestrator` has the `Agent` and `SendMessage` tools. Experts set
+  `disallowedTools: Agent, SendMessage`, so they can neither spawn nor message each other, and all handoffs
+  go through the orchestrator. The orchestrator resumes a finished expert with `SendMessage`.
+- Every agent has a knowledge folder `knowledge/<agent>/` (`docs/` = sourced reference notes,
+  `examples/` = verified worked examples) and a "Before you answer" section telling it to read that folder
+  first and prefer it over memory. Run `knowledge/meta-agent/examples/02-team-consistency-check/check_team.py`
+  after any team change.
 
 ## Skill files (`.claude/skills/<name>/SKILL.md`)
 - Directory name = command name (`/opencv-js-api`). Frontmatter `description` first sentence =

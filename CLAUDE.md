@@ -38,6 +38,17 @@ through the `skills:` field.
 Skills (26) are listed with their owners and the agents that share them in
 `docs/expert-roster.md` §2–3.
 
+### Knowledge folders
+Every agent has its own folder, `knowledge/<agent-name>/`:
+- `docs/`: reference notes taken from the official documentation (docs.opencv.org, webassembly.org, MDN,
+  developer.chrome.com, Apple HIG, W3C WCAG, Playwright, Netlify, Claude Code docs). Each note links its source.
+- `examples/`: two or three small worked examples showing what good looks like. Each folder has a README with how to
+  run the examples and the recorded results. Runnable examples were executed (Node or Playwright Chromium, via
+  `knowledge/_tools/run-in-chromium.mjs`). Anything not run is marked so.
+
+Each agent file starts with a **Before you answer** section: read every file in your knowledge folder first and
+prefer it over memory. Results and open items are in `knowledge/README.md`.
+
 ## How the team works
 
 ### The orchestrator runs experts in parallel
@@ -57,8 +68,8 @@ Skills (26) are listed with their owners and the agents that share them in
   `docs/expert-roster.md` §4.
 
 ### Agents hand work to each other through the orchestrator
-- Experts **cannot spawn or message each other**: every expert has `disallowedTools: Agent`, and
-  only the orchestrator has the `Agent` tool.
+- Experts **cannot spawn or message each other**: every expert has `disallowedTools: Agent, SendMessage`.
+  Only the orchestrator has the `Agent` tool (to start experts) and `SendMessage` (to resume one with its context).
 - Every expert ends its task with a **Handoff report**:
 
   ```
@@ -79,7 +90,7 @@ Skills (26) are listed with their owners and the agents that share them in
   contrast) and records the decision in `docs/decisions.md`.
 
 ## Rules for every agent
-1. Read the relevant `docs/` files before acting. Cite sources and mark guesses `UNVERIFIED:`.
+1. Read your `knowledge/<agent>/` folder first, then the relevant `docs/` files. Cite sources and mark guesses `UNVERIFIED:`.
 2. Every `cv.Mat` and `cv.MatVector`, and every `vec.get(i)` result, is `.delete()`d in `finally`.
    Images are downscaled before k-means.
 3. No DOM in the worker. Use `cv.matFromImageData` there, never `cv.imread` or `cv.imshow`.
@@ -95,6 +106,7 @@ Skills (26) are listed with their owners and the agents that share them in
 public/            static site published by Netlify (index.html, js/, styles/, worker.js, vendor/opencv/4.13.0/)
 tests/             unit/, e2e/, fixtures/
 docs/              research, roster, design specs, decisions
+knowledge/         per-agent reference notes (docs/) and verified worked examples (examples/)
 .claude/agents/    13 subagents
 .claude/skills/    26 skills
 netlify.toml

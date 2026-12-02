@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Liquid Glass tokens, fallbacks and legibility check</title>
+<style>
+  /* ---- tokens (Sable owns tokens.css; this is a minimal excerpt) ---- */
+  :root {
+    color-scheme: light dark;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --radius-lg: 24px; --radius-md: 16px; --space-3: 12px; --space-4: 16px;
+    --ink: #111114;                                  /* text on glass */
+    --glass-tint: 255 255 255; --glass-alpha: .72;   /* light glass */
+    --glass-blur: 24px; --glass-saturate: 1.6;
+    --glass-border: rgb(255 255 255 / .6);
+    --shadow: 0 8px 32px rgb(0 0 0 / .18);
+    --dur: 260ms; --ease: cubic-bezier(.2, .8, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #f5f5f7; --glass-tint: 28 28 30; --glass-alpha: .80; /* .70 measured 5.76:1 over white photos; .80 restores margin */ --glass-border: rgb(255 255 255 / .14); }
+  }
+  /* Accessibility: Reduce Transparency -> solid surface; Reduce Motion -> no animation */
+  @media (prefers-reduced-transparency: reduce) { :root { --glass-alpha: 1; --glass-blur: 0px; } }
+  @media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }
+
+  body { margin: 0; font: 17px/1.4 var(--font); }
+  .photo { height: 320px; background: linear-gradient(90deg, #e63946 0 50%, #1d3557 50% 85%, #f1faee 85%); }
+  /* Liquid Glass belongs to the functional layer (controls/navigation) floating over content */
+  .glass {
+    position: absolute; left: 24px; right: 24px; top: 220px; padding: var(--space-4);
+    color: var(--ink); border-radius: var(--radius-lg); box-shadow: var(--shadow);
+    border: 1px solid var(--glass-border);
+    background: rgb(var(--glass-tint) / var(--glass-alpha));
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+    transition: transform var(--dur) var(--ease);
+  }
+  /* No backdrop-filter support -> raise opacity so text stays legible */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass { background: rgb(var(--glass-tint) / .94); }
+  }
+</style>
+<div class="photo" role="img" aria-label="Uploaded photo"></div>
+<div class="glass" id="tray"><strong>Palette</strong> · 3 colors · tap a swatch to copy</div>
+<script type="module">
+// Example 01 — verifies the design rules in code:
+//  * glass surface computes to translucent tint + backdrop blur (when supported)
+//  * TEXT ON GLASS stays >= 4.5:1 even over the worst underlying photo color. Blur only mixes
+//    colors that are already behind the glass, so checking the glass tint composited over the
+//    darkest and lightest photo colors bounds the result (saturate() can push it slightly; keep margin).
+// Sources: Apple HIG Materials (Liquid Glass for the functional layer; legibility), HIG Color, HIG Accessibility;
+//          MDN backdrop-filter, prefers-reduced-transparency, prefers-reduced-motion; WCAG 2.2 1.4.3.
+const log = []; const say = (s) => log.push(s);
+const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const parse = (s) => s.match(/[\d.]+/g).map(Number);
+
+const tray = document.getElementById('tray');
+const cs = getComputedStyle(tray);
+const [tr, tg, tb, ta = 1] = parse(cs.backgroundColor);
+const ink = parse(cs.color).slice(0, 3);
+say(`glass background: ${cs.backgroundColor}; backdrop-filter: ${cs.backdropFilter || cs.webkitBackdropFilter}`);
+say(`dark scheme: ${matchMedia('(prefers-color-scheme: dark)').matches}, reduced transparency: ${matchMedia('(prefers-reduced-transparency: reduce)').matches}`);
+
+const photoColors = [[230, 57, 70], [29, 53, 87], [241, 250, 238], [0, 0, 0], [255, 255, 255]]; // incl. extremes
+let worst = Infinity;
+for (const bg of photoColors) {
+  const comp = [tr, tg, tb].map((c, i) => Math.round(c * ta + bg[i] * (1 - ta)));   // alpha compositing
+  const r = contrast(ink, comp);
+  worst = Math.min(worst, r);
+  say(`over rgb(${bg}) -> surface rgb(${comp}) -> text contrast ${r.toFixed(2)}:1`);
+}
+say(`worst case ${worst.toFixed(2)}:1 (needs >= 4.5:1, design margin target 7:1)`);
+window.__result = { ok: worst >= 4.5 && ta < 1, log };
+</script>
+</html>

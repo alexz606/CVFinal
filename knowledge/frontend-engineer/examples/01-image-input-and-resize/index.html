@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Image input: validate, decode, resize for analysis and storage</title>
+<label for="file">Choose a photo</label>
+<input id="file" type="file" accept="image/*">
+<script type="module">
+// Example 01 — what happens between <input type="file"> and the worker / IndexedDB:
+//   validate type+size -> createImageBitmap (EXIF-aware) -> two sizes:
+//   (a) ~256 px ImageBitmap for k-means (transferable to the worker)
+//   (b) ~1600 px JPEG Blob + 256 px thumbnail for the library
+// The page builds a synthetic 3000x2000 "photo" so the example runs unattended; in the app the File
+// comes from input.files[0] (change event), drag-and-drop (DataTransfer.files) or paste.
+// Sources: MDN <input type="file">, createImageBitmap() (resizeWidth/resizeHeight/resizeQuality,
+//          imageOrientation), OffscreenCanvas.convertToBlob / HTMLCanvasElement.toBlob, URL.createObjectURL
+const log = []; const say = (s) => log.push(s);
+const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+const MAX_BYTES = 30 * 1024 * 1024;
+
+export function validateImageFile(file) {
+  if (!ACCEPTED.includes(file.type)) return { ok: false, reason: `Unsupported file type (${file.type || 'unknown'})` };
+  if (file.size > MAX_BYTES) return { ok: false, reason: 'File is larger than 30 MB' };
+  return { ok: true };
+}
+
+// Fit the long side to `max` and keep the aspect ratio (never upscale)
+export function fitLongSide(w, h, max) {
+  const scale = Math.min(1, max / Math.max(w, h));
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+}
+
+export async function prepareImage(file) {
+  const v = validateImageFile(file);
+  if (!v.ok) throw new Error(v.reason);
+  // Decode once at full size to learn the (EXIF-corrected) dimensions
+  const full = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const a = fitLongSide(full.width, full.height, 256);
+  const s = fitLongSide(full.width, full.height, 1600);
+  const t = fitLongSide(full.width, full.height, 256);
+  // (a) analysis bitmap for the worker — the browser resizes; no canvas needed
+  const analysis = await createImageBitmap(full, { resizeWidth: a.width, resizeHeight: a.height, resizeQuality: 'high' });
+  // (b) stored JPEG + thumbnail
+  const toJpeg = async ({ width, height }, quality) => {
+    const c = new OffscreenCanvas(width, height);
+    c.getContext('2d').drawImage(full, 0, 0, width, height);
+    return c.convertToBlob({ type: 'image/jpeg', quality });
+  };
+  const [stored, thumb] = await Promise.all([toJpeg(s, 0.85), toJpeg(t, 0.8)]);
+  full.close();
+  return { analysis, stored, thumb, size: { width: s.width, height: s.height } };
+}
+
+try {
+  // Synthetic 3000x2000 PNG standing in for a camera photo
+  const c = new OffscreenCanvas(3000, 2000);
+  const g = c.getContext('2d');
+  g.fillStyle = '#e63946'; g.fillRect(0, 0, 1500, 2000);
+  g.fillStyle = '#1d3557'; g.fillRect(1500, 0, 1500, 2000);
+  const file = new File([await c.convertToBlob({ type: 'image/png' })], 'photo.png', { type: 'image/png' });
+  say(`input: ${file.name} ${file.type} ${(file.size / 1024).toFixed(0)} KB`);
+
+  const bad = validateImageFile(new File(['%PDF'], 'doc.pdf', { type: 'application/pdf' }));
+  say(`pdf rejected: ${!bad.ok} (${bad.reason})`);
+
+  const t0 = performance.now();
+  const out = await prepareImage(file);
+  say(`analysis bitmap: ${out.analysis.width}x${out.analysis.height} (transferable ImageBitmap)`);
+  say(`stored JPEG: ${out.size.width}x${out.size.height}, ${(out.stored.size / 1024).toFixed(0)} KB ${out.stored.type}`);
+  say(`thumbnail: ${(out.thumb.size / 1024).toFixed(1)} KB; prepared in ${(performance.now() - t0).toFixed(0)} ms`);
+
+  // Display a stored Blob with an object URL, and revoke it when done
+  const url = URL.createObjectURL(out.thumb);
+  const img = new Image(); img.alt = 'Thumbnail of photo.png';
+  await new Promise((r, j) => { img.onload = r; img.onerror = j; img.src = url; });
+  say(`thumbnail decodes as <img>: ${img.naturalWidth}x${img.naturalHeight}`);
+  URL.revokeObjectURL(url);
+
+  // Check the analysis bitmap really holds the two colors
+  const ac = new OffscreenCanvas(out.analysis.width, out.analysis.height);
+  const actx = ac.getContext('2d', { willReadFrequently: true }); actx.drawImage(out.analysis, 0, 0);
+  const left = actx.getImageData(10, 10, 1, 1).data, right = actx.getImageData(out.analysis.width - 10, 10, 1, 1).data;
+  say(`analysis pixels: left rgb(${left[0]},${left[1]},${left[2]}) right rgb(${right[0]},${right[1]},${right[2]})`);
+
+  window.__result = {
+    ok: !bad.ok && out.analysis.width === 256 && out.analysis.height === 171 && out.size.width === 1600 &&
+        out.stored.type === 'image/jpeg' && img.naturalWidth === 256 && left[0] > 200 && right[2] > 70,
+    log,
+  };
+} catch (e) {
+  window.__result = { ok: false, log: [...log, `exception: ${e.message}`] };
+}
+</script>
+</html>

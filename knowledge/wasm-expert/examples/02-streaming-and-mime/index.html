@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>WebAssembly.instantiateStreaming and the application/wasm MIME type</title>
+<script type="module">
+// Example 02 — instantiateStreaming compiles while downloading, but ONLY if the server sends
+// Content-Type: application/wasm. The same bytes served as text/plain make it reject with a
+// TypeError; the portable fallback is arrayBuffer() + WebAssembly.instantiate().
+// add.wasm is produced by ../01-module-instance-memory/wasm-basics.mjs.
+// The runner (knowledge/_tools/run-in-chromium.mjs) serves /wrong-mime/<file> as text/plain.
+// Source: https://developer.mozilla.org/en-US/docs/WebAssembly/Reference/JavaScript_interface/instantiateStreaming_static
+const log = []; const say = (s) => log.push(s);
+
+async function loadWasm(url) {
+  try {
+    const { instance } = await WebAssembly.instantiateStreaming(fetch(url));
+    return { instance, path: 'streaming' };
+  } catch (e) {
+    say(`  streaming failed for ${url}: ${e.name}: ${e.message}`);
+    const bytes = await (await fetch(url)).arrayBuffer();          // fallback: no MIME requirement
+    const { instance } = await WebAssembly.instantiate(bytes);
+    return { instance, path: 'fallback', error: e };
+  }
+}
+
+const good = await loadWasm('add.wasm');
+const goodType = (await fetch('add.wasm')).headers.get('content-type');
+say(`add.wasm served as "${goodType}" -> ${good.path}, add(20, 22) = ${good.instance.exports.add(20, 22)}`);
+
+const bad = await loadWasm('/wrong-mime/add.wasm');
+const badType = (await fetch('/wrong-mime/add.wasm')).headers.get('content-type');
+say(`wrong-mime served as "${badType}" -> ${bad.path} (${bad.error?.name}), add(1, 1) = ${bad.instance.exports.add(1, 1)}`);
+
+window.__result = {
+  ok: good.path === 'streaming' && bad.path === 'fallback' && bad.error instanceof TypeError &&
+      good.instance.exports.add(20, 22) === 42,
+  log,
+};
+</script>

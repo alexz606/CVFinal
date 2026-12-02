@@ -1,0 +1,29 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>CSP: WebAssembly compilation vs. eval in a worker</title>
+<script type="module">
+// Example 01 — which CSP lets the opencv.js worker run?
+// opencv.js 4.13.0 compiles embedded Wasm (needs 'wasm-unsafe-eval') and its Emscripten/Embind glue
+// contains `new Function` (needs 'unsafe-eval' IF that code path runs). This probe measures both
+// capabilities under three worker policies. (The inline script on this demo page needs
+// 'unsafe-inline' on the PAGE policy only; the real app uses external scripts and doesn't need it.)
+// Sources: CSP Level 3 spec (wasm-unsafe-eval, unsafe-eval), MDN CSP script-src / worker-src.
+const log = []; const say = (s) => log.push(s);
+const probe = (url) => new Promise((resolve) => {
+  const w = new Worker(url);
+  w.onmessage = (e) => { resolve(e.data); w.terminate(); };
+  w.onerror = (e) => resolve({ wasm: `worker error ${e.message}`, newFunction: '-' });
+  w.postMessage('go');
+});
+const r = {};
+for (const [name, policy] of [['strict', "script-src 'self'"], ['wasm', "script-src 'self' 'wasm-unsafe-eval'"], ['eval', "script-src 'self' 'unsafe-eval'"]]) {
+  r[name] = await probe(`worker-${name}.js`);
+  say(`${policy.padEnd(38)} -> wasm: ${r[name].wasm.padEnd(16)} new Function: ${r[name].newFunction}`);
+}
+window.__result = {
+  ok: r.strict.wasm === 'CompileError' && r.strict.newFunction === 'EvalError' &&
+      r.wasm.wasm.startsWith('ok') && r.wasm.newFunction === 'EvalError' &&
+      r.eval.wasm.startsWith('ok') && r.eval.newFunction.startsWith('ok'),
+  log,
+};
+</script>

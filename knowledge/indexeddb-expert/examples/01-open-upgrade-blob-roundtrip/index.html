@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IndexedDB: open, upgrade, indexes, Blob round trip</title>
+<script type="module">
+// Example 01 — create the palette-library schema in onupgradeneeded, save a photo Blob and its
+// palette in ONE readwrite transaction, then read them back through an index, newest first.
+// Sources: MDN Using IndexedDB, IDBFactory.open(), IDBDatabase.createObjectStore(),
+//          IDBObjectStore.createIndex(), IDBIndex.openCursor()
+const log = []; const say = (s) => log.push(s);
+const req2p = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+// NOTE: inside tx.onerror, tx.error is still null (it is set when the abort happens);
+// the failing request's error is event.target.error. (Found while verifying this example.)
+const tx2p = (tx) => new Promise((res, rej) => {
+  tx.oncomplete = res;
+  tx.onerror = (e) => rej(e.target.error);
+  tx.onabort = () => rej(tx.error || new DOMException('Transaction aborted', 'AbortError'));
+});
+
+function openDb(name, version) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, version);
+    req.onupgradeneeded = (e) => {
+      const db = req.result;
+      say(`upgradeneeded: oldVersion=${e.oldVersion} newVersion=${e.newVersion}`);
+      if (e.oldVersion < 1) {
+        db.createObjectStore('photos', { keyPath: 'id' }).createIndex('createdAt', 'createdAt');
+        const p = db.createObjectStore('palettes', { keyPath: 'id' });
+        p.createIndex('photoId', 'photoId', { unique: true });
+        p.createIndex('createdAt', 'createdAt');
+        db.createObjectStore('settings', { keyPath: 'key' });
+      }
+    };
+    req.onblocked = () => say('blocked (another connection is open)');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+try {
+  await req2p(indexedDB.deleteDatabase('example-library'));   // clean start
+  const db = await openDb('example-library', 1);
+
+  // 1) PREPARE data before opening the transaction (no awaits inside it)
+  const canvas = new OffscreenCanvas(4, 4);
+  const ctx = canvas.getContext('2d'); ctx.fillStyle = '#e63946'; ctx.fillRect(0, 0, 4, 4);
+  const blob = await canvas.convertToBlob({ type: 'image/png' });
+  const entries = [1, 2, 3].map((i) => ({
+    photo: { id: `p${i}`, createdAt: 1000 + i, mime: blob.type, blob },
+    palette: { id: `c${i}`, photoId: `p${i}`, createdAt: 1000 + i, colors: [{ hex: '#e63946', share: 1 }] },
+  }));
+
+  // 2) one atomic readwrite transaction per save (photo + palette together)
+  for (const { photo, palette } of entries) {
+    const tx = db.transaction(['photos', 'palettes'], 'readwrite');
+    tx.objectStore('photos').add(photo);
+    tx.objectStore('palettes').add(palette);
+    await tx2p(tx);
+  }
+  say('saved 3 photo+palette pairs');
+
+  // 3) a duplicate photoId violates the unique index -> ConstraintError, whole tx rolled back
+  try {
+    const tx = db.transaction(['photos', 'palettes'], 'readwrite');
+    tx.objectStore('photos').add({ id: 'p9', createdAt: 2000, blob });
+    tx.objectStore('palettes').add({ id: 'c9', photoId: 'p1', createdAt: 2000, colors: [] });
+    await tx2p(tx);
+    say('ERROR: duplicate was accepted');
+  } catch (e) {
+    say(`duplicate rejected: ${e.name}`);
+  }
+  const p9 = await req2p(db.transaction('photos').objectStore('photos').get('p9'));
+  say(`p9 after rolled-back tx: ${p9 === undefined ? 'absent (atomic)' : 'PRESENT'}`);
+
+  // 4) list newest first through the createdAt index
+  const ids = [];
+  await new Promise((res, rej) => {
+    const c = db.transaction('palettes').objectStore('palettes').index('createdAt').openCursor(null, 'prev');
+    c.onsuccess = () => { const cur = c.result; if (cur) { ids.push(cur.value.id); cur.continue(); } else res(); };
+    c.onerror = () => rej(c.error);
+  });
+  say(`newest first: ${ids.join(',')}`);
+
+  // 5) the Blob comes back as a Blob with the same bytes
+  const photo = await req2p(db.transaction('photos').objectStore('photos').get('p2'));
+  const same = photo.blob instanceof Blob && photo.blob.size === blob.size && photo.blob.type === 'image/png';
+  say(`blob round trip: ${photo.blob.constructor.name}, ${photo.blob.size} bytes, ${photo.blob.type}`);
+
+  db.close();
+  window.__result = { ok: same && ids.join(',') === 'c3,c2,c1' && p9 === undefined, log };
+} catch (e) {
+  window.__result = { ok: false, log: [...log, `exception: ${e.name}: ${e.message}`] };
+}
+</script>

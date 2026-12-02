@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Untrusted file names and the "nothing leaves the device" check</title>
+<ul id="library"></ul>
+<script type="module">
+// Example 02 — two review checks for this app:
+//  (1) a user-chosen file name is untrusted input: render with textContent, never innerHTML
+//  (2) prove no request leaves the origin: list every resource the page loaded (Resource Timing)
+// Sources: MDN Element.innerHTML security considerations / Node.textContent;
+//          MDN PerformanceResourceTiming; docs/02 (privacy promise)
+const log = []; const say = (s) => log.push(s);
+const evil = 'cat.jpg<img src=x onerror="window.__pwned=true">';
+
+// BAD: innerHTML parses the name as HTML -> the onerror handler runs
+const bad = document.createElement('li');
+bad.innerHTML = evil;
+document.body.append(bad);
+await new Promise((r) => setTimeout(r, 200));
+say(`innerHTML: injected <img> created=${!!bad.querySelector('img')}, script ran=${!!window.__pwned}`);
+const ranBad = !!window.__pwned; window.__pwned = false; bad.remove();
+
+// GOOD: textContent shows the name literally
+const good = document.createElement('li');
+good.textContent = evil;
+document.getElementById('library').append(good);
+await new Promise((r) => setTimeout(r, 200));
+say(`textContent: injected <img> created=${!!good.querySelector('img')}, script ran=${!!window.__pwned}, shown="${good.textContent.slice(0, 20)}…"`);
+
+// (2) every resource must be same-origin (fonts, scripts, images, fetches)
+const offOrigin = performance.getEntriesByType('resource').filter((e) => new URL(e.name).origin !== location.origin);
+say(`resources loaded: ${performance.getEntriesByType('resource').length}, off-origin: ${offOrigin.length}`);
+
+window.__result = { ok: ranBad && !window.__pwned && !good.querySelector('img') && offOrigin.length === 0, log };
+</script>
+</html>

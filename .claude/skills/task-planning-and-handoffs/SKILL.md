@@ -28,7 +28,7 @@ Every task you hand to an expert contains:
 - Give parallel agents **disjoint files**. If two must touch one file, sequence them.
 
 ## Handoffs go through the orchestrator
-- Experts do not spawn or message each other. Each ends with a **Handoff report**
+- Experts do not spawn or message each other (`Agent` and `SendMessage` are disabled for them). Each ends with a **Handoff report**
   (format in `CLAUDE.md`); the orchestrator reads it, decides, and passes the needed context to
   the next agent.
 - When reports conflict (e.g. Liquid Glass translucency vs. contrast), the orchestrator asks the
@@ -38,6 +38,10 @@ Every task you hand to an expert contains:
 0 Team setup (meta) → 1 Design (Wren leads) → 2 Build → 3 Test (QA leads) → 4 Deploy
 (Netlify engineer leads) → 5 Retro (meta). Do not start a phase until the previous gate's exit
 criteria in `docs/expert-roster.md` §4 are met and written down.
+
+## Resume instead of restarting
+To continue an expert's earlier work with its full context, resume it with `SendMessage` (its agent id or name).
+A new `Agent` call starts from scratch.
 
 ## Keep context small
 Ask experts for short summaries (what changed, where, risks), not full file dumps.

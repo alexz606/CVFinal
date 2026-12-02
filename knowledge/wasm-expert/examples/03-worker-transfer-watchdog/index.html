@@ -1,0 +1,72 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Worker: job ids, transferables, watchdog terminate + respawn</title>
+<script type="module">
+// Example 03 — the main-thread client pattern used by the app's vision worker:
+//   * one long-lived classic worker, jobs matched by id
+//   * ImageData pixels sent as a TRANSFERRED ArrayBuffer (zero-copy; sender's buffer is detached)
+//   * main thread stays responsive while the worker computes
+//   * watchdog: a stuck job -> worker.terminate() + new worker
+// Sources: https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers
+//          https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects
+//          https://developer.mozilla.org/en-US/docs/Web/API/Worker/terminate
+const log = []; const say = (s) => log.push(s);
+
+function createWorker() {
+  const w = new Worker('worker.js');                       // classic worker, same origin
+  w.onerror = (e) => say(`worker error: ${e.message} (${e.filename}:${e.lineno})`);
+  return w;
+}
+let worker = createWorker();
+let respawns = 0;
+
+function run(type, payload, transfer = [], timeoutMs = 2000) {
+  return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => {
+      worker.removeEventListener('message', onMsg);
+      worker.terminate(); worker = createWorker(); respawns++;   // kill stuck worker, start fresh
+      reject(new Error(`job ${type} timed out after ${timeoutMs} ms`));
+    }, timeoutMs);
+    function onMsg({ data }) {
+      if (data.id !== id) return;
+      clearTimeout(timer); worker.removeEventListener('message', onMsg);
+      data.type === 'result' ? resolve(data) : reject(new Error(data.error));
+    }
+    worker.addEventListener('message', onMsg);
+    worker.postMessage({ type, id, ...payload }, transfer);
+  });
+}
+
+try {
+  // 1) transfer pixels: 256x256 RGBA = 262,144 bytes moved, not copied
+  const img = new ImageData(256, 256);
+  for (let i = 0; i < img.data.length; i += 4) { img.data[i] = 200; img.data[i + 3] = 255; }
+  const buffer = img.data.buffer;
+  // main thread keeps ticking while the worker works
+  let ticks = 0; const tick = setInterval(() => ticks++, 5);
+  const res = await run('meanRed', { buffer, width: 256, height: 256 }, [buffer]);
+  clearInterval(tick);
+  say(`mean red computed in worker: ${res.value} (${res.ms.toFixed(1)} ms), main-thread ticks meanwhile: ${ticks}`);
+  say(`sender buffer after transfer: byteLength=${buffer.byteLength} (detached)`);
+
+  // 2) a worker error comes back as a rejected job, not a hang
+  let errMsg = '';
+  try { await run('explode', {}); } catch (e) { errMsg = e.message; }
+  say(`error job -> rejected: "${errMsg}"`);
+
+  // 3) a stuck job trips the watchdog; the respawned worker works
+  let timeoutMsg = '';
+  try { await run('spinForever', {}, [], 500); } catch (e) { timeoutMsg = e.message; }
+  say(`stuck job -> ${timeoutMsg}; respawns=${respawns}`);
+  const again = await run('meanRed', { buffer: new Uint8ClampedArray([10, 0, 0, 255]).buffer, width: 1, height: 1 });
+  say(`new worker answers: mean red = ${again.value}`);
+
+  window.__result = {
+    ok: res.value === 200 && buffer.byteLength === 0 && errMsg.includes('boom') && respawns === 1 && again.value === 10,
+    log,
+  };
+} catch (e) {
+  window.__result = { ok: false, log: [...log, `exception: ${e.message}`] };
+}
+</script>
