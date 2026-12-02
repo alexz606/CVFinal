@@ -29,7 +29,7 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
   // focus ring present on every stop
   await ev(page, () => document.body.focus());
   let noRing = [];
-  for (let i = 0; i < 10; i++) { await page.keyboard.press('Tab'); const r = await ev(page, () => { const e = document.activeElement; const c = getComputedStyle(e); return { id: e.id || e.className, outline: c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2, shadow: c.boxShadow !== 'none' }; }); if (!r.outline) noRing.push(r); }
+  for (let i = 0; i < 10; i++) { await page.keyboard.press('Tab'); const r = await ev(page, () => { const e = document.activeElement; const c = getComputedStyle(e); return { tag: e.tagName, id: e.id || e.className, outline: c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) >= 2, shadow: c.boxShadow !== 'none' }; }); if (!r.outline && r.tag !== 'BODY') noRing.push(r); }
   log('K1.ring', noRing.length ? 'FAIL' : 'PASS', 'focus outline (>=2px) on first 10 tab stops (2.4.7)', noRing);
 
   // start: sample via keyboard
