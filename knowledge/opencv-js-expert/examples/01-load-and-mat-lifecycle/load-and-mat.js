@@ -1,17 +1,12 @@
 // Example 01 — load opencv.js, wait until it is ready, create Mats, read pixels, delete them.
-// Run: OPENCV_JS=/path/to/opencv.js node load-and-mat.js
+// Run (Node): OPENCV_JS=/path/to/opencv.js node load-and-mat.js
 // Source patterns: https://docs.opencv.org/4.13.0/d0/d84/tutorial_js_usage.html
 //                  https://docs.opencv.org/4.13.0/de/d06/tutorial_js_basic_ops.html
-const assert = require('node:assert/strict');
-const path = require('node:path');
-const OPENCV_JS = process.env.OPENCV_JS || path.resolve(__dirname, '../../../../public/vendor/opencv/4.13.0/opencv.js');
+// Dual-mode: runs in a Chromium worker via ../run.html?ex=<this file> (verified), or under Node (see README).
+const assert = (typeof self !== 'undefined' && self.miniAssert) || require('node:assert/strict');
 
-(async () => {
-  let cv = require(OPENCV_JS);
-  const t0 = Date.now();
-  // 4.13.0: "The promise-typed cv object should be unwrap with await operator."
-  cv = (cv instanceof Promise) ? await cv : cv;
-  console.log(`ready in ${Date.now() - t0} ms, cv.Mat is ${typeof cv.Mat}`);
+async function main(cv) {
+  console.log(`cv.Mat is ${typeof cv.Mat}`);
 
   const mats = [];
   const track = (m) => (mats.push(m), m);
@@ -52,4 +47,20 @@ const OPENCV_JS = process.env.OPENCV_JS || path.resolve(__dirname, '../../../../
   console.log('using a deleted Mat throws:', threw);
   assert.ok(threw);
   console.log('OK 01-load-and-mat-lifecycle');
-})().catch((e) => { console.error(e); process.exit(1); });
+}
+
+// ---- entry points ----
+// 4.13.0 release build: `cv` is an Emscripten THENABLE Module, not a Promise. `await cv` never settles and
+// `(cv instanceof Promise) ? await cv : cv` returns it before the runtime is ready. Unwrap with cv.then + delete then.
+function cvReady(c) {
+  if (c instanceof Promise) return c;
+  if (c && typeof c.Mat === 'function') return Promise.resolve(c);
+  return new Promise((resolve) => c.then((m) => { delete m.then; resolve(m); }));
+}
+if (typeof self !== 'undefined' && self.miniAssert) {
+  self.runExample = main;                                     // browser worker: run-worker.js calls it
+} else {
+  const path = require('node:path');
+  const OPENCV_JS = process.env.OPENCV_JS || path.resolve(__dirname, '../../../../public/vendor/opencv/4.13.0/opencv.js');
+  cvReady(require(OPENCV_JS)).then(main).catch((e) => { console.error(e); process.exit(1); });
+}

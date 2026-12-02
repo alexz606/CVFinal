@@ -1,13 +1,12 @@
 // Example 02 — dominant-color palette with cv.kmeans on a synthetic image with KNOWN colors.
 // Pipeline (docs/01 §5): RGBA -> RGB -> Lab -> N x 3 CV_32F samples -> kmeans(K, PP centers)
 //                        -> shares -> Lab centers back to RGB -> sort by share.
-// Run: OPENCV_JS=/path/to/opencv.js node kmeans-palette.js
+// Run (Node): OPENCV_JS=/path/to/opencv.js node kmeans-palette.js
 // Sources: https://docs.opencv.org/4.13.0/d5/d38/group__core__cluster.html (kmeans, KmeansFlags)
 //          https://docs.opencv.org/4.13.0/db/d64/tutorial_js_colorspaces.html (cvtColor)
 //          OpenCV k-means color quantization tutorial (py_kmeans_opencv), basic ops (data32F)
-const assert = require('node:assert/strict');
-const path = require('node:path');
-const OPENCV_JS = process.env.OPENCV_JS || path.resolve(__dirname, '../../../../public/vendor/opencv/4.13.0/opencv.js');
+// Dual-mode: runs in a Chromium worker via ../run.html?ex=<this file> (verified), or under Node (see README).
+const assert = (typeof self !== 'undefined' && self.miniAssert) || require('node:assert/strict');
 
 function extractPalette(cv, rgbaBytes, width, height, K) {
   const mats = []; const track = (m) => (mats.push(m), m);
@@ -46,9 +45,7 @@ function extractPalette(cv, rgbaBytes, width, height, K) {
   }
 }
 
-(async () => {
-  let cv = require(OPENCV_JS);
-  cv = (cv instanceof Promise) ? await cv : cv;
+async function main(cv) {
 
   // 60x60 image: 3 vertical bands -> expected shares 50% / 33.3% / 16.7%
   const W = 60, H = 60, bands = [[230, 57, 70, 30], [29, 53, 87, 20], [241, 250, 238, 10]];
@@ -69,4 +66,20 @@ function extractPalette(cv, rgbaBytes, width, height, K) {
     assert.ok(Math.abs(got.share - w / W) < 0.01, `share ${i}`);
   });
   console.log('OK 02-kmeans-palette');
-})().catch((e) => { console.error(e); process.exit(1); });
+}
+
+// ---- entry points ----
+// 4.13.0 release build: `cv` is an Emscripten THENABLE Module, not a Promise. `await cv` never settles and
+// `(cv instanceof Promise) ? await cv : cv` returns it before the runtime is ready. Unwrap with cv.then + delete then.
+function cvReady(c) {
+  if (c instanceof Promise) return c;
+  if (c && typeof c.Mat === 'function') return Promise.resolve(c);
+  return new Promise((resolve) => c.then((m) => { delete m.then; resolve(m); }));
+}
+if (typeof self !== 'undefined' && self.miniAssert) {
+  self.runExample = main;                                     // browser worker: run-worker.js calls it
+} else {
+  const path = require('node:path');
+  const OPENCV_JS = process.env.OPENCV_JS || path.resolve(__dirname, '../../../../public/vendor/opencv/4.13.0/opencv.js');
+  cvReady(require(OPENCV_JS)).then(main).catch((e) => { console.error(e); process.exit(1); });
+}

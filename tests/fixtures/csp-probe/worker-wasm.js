@@ -1,5 +1,5 @@
 // CSP probe: loads the real opencv.js, awaits cv, runs a small cv.kmeans.
-// Served as /worker-wasm.js and /worker-eval.js (same code, different CSP headers; see headers.json).
+// Served as /worker-wasm.js and /worker-eval.js (same code, different CSP headers; see headers.json). Keep the two files identical.
 const log = [];
 self.addEventListener('securitypolicyviolation', (e) => log.push(`CSP violation: ${e.violatedDirective} blocked ${e.blockedURI || 'eval'}`));
 self.onmessage = async () => {
@@ -7,10 +7,11 @@ self.onmessage = async () => {
   try {
     importScripts('/vendor/opencv/4.13.0/opencv.js');
     out.stage = 'imported';
-    let cv = self.cv;
-    if (cv instanceof Promise || (cv && typeof cv.then === 'function')) cv = await cv;
-    else if (cv && !cv.Mat) await new Promise((r) => { cv.onRuntimeInitialized = r; });
-    self.cv = cv;
+    // 4.13.0: self.cv is a THENABLE Module object (not a Promise). Never `await cv` or resolve a Promise
+    // with it: Module.then(f) calls f(Module), and resolving with Module calls .then again -> endless loop.
+    // Resolve with undefined instead.
+    if (!self.cv.Mat) await new Promise((r) => self.cv.then(() => r()));
+    const cv = self.cv;
     out.stage = 'ready';
     const n = 200, data = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { const c = i < 100 ? [250, 10, 10] : [10, 10, 250]; for (let j = 0; j < 3; j++) data[i * 3 + j] = c[j] + (i % 5); }

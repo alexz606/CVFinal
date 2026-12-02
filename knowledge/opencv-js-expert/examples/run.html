@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>OpenCV.js example runner</title>
+<!-- Serve the REPO ROOT (the worker loads /public/vendor/opencv/4.13.0/opencv.js):
+     node knowledge/_tools/run-in-chromium.mjs . "knowledge/opencv-js-expert/examples/run.html?ex=02-kmeans-palette/kmeans-palette.js" -->
+<pre id="out">running…</pre>
+<script>
+  const ex = new URLSearchParams(location.search).get('ex');
+  const worker = new Worker('run-worker.js?ex=' + encodeURIComponent(ex));
+  const t = setTimeout(() => { window.__result = { ok: false, log: ['timed out after 50 s'] }; }, 50000);
+  worker.onmessage = (e) => { clearTimeout(t); document.getElementById('out').textContent = e.data.log.join('\n'); window.__result = e.data; };
+  worker.onerror = (e) => { clearTimeout(t); window.__result = { ok: false, log: ['worker error: ' + e.message] }; };
+</script>
+</html>

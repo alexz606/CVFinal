@@ -9,6 +9,6 @@ async function run(url) {
 }
 (async () => {
   const res = {};
-  for (const u of ['/worker-wasm.js', '/worker-eval.js']) res[u] = await run(u);
+  for (const u of ['/worker-wasm.js', '/worker-eval.js', '/worker-eval-data.js']) res[u] = await run(u);
   window.__result = { ok: true, log: [JSON.stringify(res, null, 1)], res };
 })();

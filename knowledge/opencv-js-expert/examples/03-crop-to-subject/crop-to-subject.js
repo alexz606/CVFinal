@@ -2,15 +2,14 @@
 //   GaussianBlur -> Canny -> findContours -> largest contour -> arcLength -> approxPolyDP (4 corners)
 //   -> order corners -> getPerspectiveTransform -> warpPerspective (flattened card)
 // plus adaptiveThreshold vs. global threshold under uneven lighting.
-// Run: OPENCV_JS=/path/to/opencv.js node crop-to-subject.js
+// Run (Node): OPENCV_JS=/path/to/opencv.js node crop-to-subject.js
 // Sources: https://docs.opencv.org/4.13.0/d7/de1/tutorial_js_canny.html
 //          https://docs.opencv.org/4.13.0/d5/daa/tutorial_js_contours_begin.html
 //          https://docs.opencv.org/4.13.0/dc/dcf/tutorial_js_contour_features.html
 //          https://docs.opencv.org/4.13.0/dd/d52/tutorial_js_geometric_transformations.html
 //          https://docs.opencv.org/4.13.0/d7/dd0/tutorial_js_thresholding.html
-const assert = require('node:assert/strict');
-const path = require('node:path');
-const OPENCV_JS = process.env.OPENCV_JS || path.resolve(__dirname, '../../../../public/vendor/opencv/4.13.0/opencv.js');
+// Dual-mode: runs in a Chromium worker via ../run.html?ex=<this file> (verified), or under Node (see README).
+const assert = (typeof self !== 'undefined' && self.miniAssert) || require('node:assert/strict');
 
 // Order 4 points as top-left, top-right, bottom-right, bottom-left (sum / difference trick)
 function orderCorners(pts) {
@@ -19,9 +18,7 @@ function orderCorners(pts) {
   return [bySum[0], byDiff[0], bySum[3], byDiff[3]];
 }
 
-(async () => {
-  let cv = require(OPENCV_JS);
-  cv = (cv instanceof Promise) ? await cv : cv;
+async function main(cv) {
   const mats = []; const track = (m) => (mats.push(m), m);
   try {
     // ---- synthetic photo: dark table (60) with a light tilted card (220) ----
@@ -83,4 +80,20 @@ function orderCorners(pts) {
   } finally {
     for (const m of mats) m.delete();
   }
-})().catch((e) => { console.error(e); process.exit(1); });
+}
+
+// ---- entry points ----
+// 4.13.0 release build: `cv` is an Emscripten THENABLE Module, not a Promise. `await cv` never settles and
+// `(cv instanceof Promise) ? await cv : cv` returns it before the runtime is ready. Unwrap with cv.then + delete then.
+function cvReady(c) {
+  if (c instanceof Promise) return c;
+  if (c && typeof c.Mat === 'function') return Promise.resolve(c);
+  return new Promise((resolve) => c.then((m) => { delete m.then; resolve(m); }));
+}
+if (typeof self !== 'undefined' && self.miniAssert) {
+  self.runExample = main;                                     // browser worker: run-worker.js calls it
+} else {
+  const path = require('node:path');
+  const OPENCV_JS = process.env.OPENCV_JS || path.resolve(__dirname, '../../../../public/vendor/opencv/4.13.0/opencv.js');
+  cvReady(require(OPENCV_JS)).then(main).catch((e) => { console.error(e); process.exit(1); });
+}
