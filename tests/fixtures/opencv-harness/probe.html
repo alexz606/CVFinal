@@ -1,0 +1,5 @@
+<!doctype html><meta charset="utf-8"><title>probe</title><script>
+const w = new Worker('probe-worker.js');
+w.onmessage = e => { window.__result = e.data; };
+w.onerror = e => { window.__result = { ok:false, log:['worker error '+e.message] }; };
+</script>
