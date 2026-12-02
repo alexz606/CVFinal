@@ -3,7 +3,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { HAS_AXE, AXE_SKIP_NOTE } from '../e2e/helpers.mjs';
-if (!HAS_AXE) console.log(AXE_SKIP_NOTE);
+if (!HAS_AXE) { console.log(AXE_SKIP_NOTE); process.exit(0); }
 import { startServer, launchChromium, newPage, axe } from './lib.mjs';
 const server = await startServer(); const browser = await launchChromium();
 for (const mode of ['light', 'dark', 'forced', 'w320']) {

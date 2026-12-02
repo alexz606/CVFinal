@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { HAS_AXE, AXE_SKIP_NOTE } from '../e2e/helpers.mjs';
-if (!HAS_AXE) console.log(AXE_SKIP_NOTE);
+if (!HAS_AXE) { console.log(AXE_SKIP_NOTE); process.exit(0); }
 import { startServer, launchChromium, MODES, newPage, axe, waitD1 } from './lib.mjs';
 
 const out = process.argv[2] || path.join(os.tmpdir(), 'axe-matrix.json');

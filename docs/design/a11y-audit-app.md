@@ -122,3 +122,33 @@ node tests/a11y/behavior.mjs /tmp/behavior.json              # keyboard flow and
 node tests/a11y/dialogs.mjs                                  # S1 and camera dialogs
 # needs Playwright (preinstalled) and axe-core at $AXE_JS (default path in tests/e2e/helpers.mjs)
 ```
+
+
+---
+
+## Re-check after fixes (2026-12-02, second pass)
+
+Re-run after Milo's and Sable's fix pass: `AXE_JS=... node tests/a11y/axe-matrix.mjs`, `behavior.mjs`, `dialogs.mjs`, and the new `recheck.mjs` (speech order through the live regions vs focus changes, banners, 404, delete chip, F6). The axe path comes only from `AXE_JS`; without it the axe scripts print a visible "SKIPPED" line and exit. No machine path is hard-coded in `tests/a11y`.
+
+**Result: axe 0 violations in 60 of 60 page-state runs (6 modes), 8/8 dialog runs, `/404.html` and a missing path clean, behavior 75/75 PASS after I corrected two of my own checks (the D6 check now accepts the hint as `aria-describedby`; the transparency check treats `blur(0px)` as no blur), recheck 29/29 PASS.** F1 to F6 are all confirmed fixed. Two small new items below.
+
+| Finding | Status | Evidence (speech order = live-region writes and focus changes, ms from click) |
+|---|---|---|
+| F1 delete icon | **Fixed** | Icon vs backdrop worst case over white, black, yellow and mid-gray photos: light 9.50 to 18.85:1, dark 9.50 to 16.44:1 (was 1.00:1 and 1.36:1). |
+| F2 D1 double speak | **Fixed** | Fast save: `Preparing the color engine`, `Preparing the photo`, `Finding colors` (all before the result), then `FOCUS h2#result-title`, then nothing for 2.5 s; the visible toast says "Saved to your library". Slow save (canvas encode delayed 1.6 s): focus on the heading, then exactly one status "Saved to your library." |
+| F3 inline errors | **Fixed** | Invalid file: `FOCUS button#add-btn`, one alert at +181 ms; no `role` on `#add-error` or `#library-note`. |
+| F4 popover | **Fixed** | Focus on `.popover__value` with `aria-describedby` pointing at "Press Ctrl+C or Cmd+C to copy."; Esc returns focus to the swatch (checked at four timings). |
+| F5 reset | **Fixed** | R3: `FOCUS h1#reset-title` at 533 ms, then "Everything saved in this browser was removed. You're starting fresh." once, in `#reset-status` at 714 ms. R4 (blocked by another connection): title "Close other tabs to finish", body written once to `#reset-alert`. |
+| F6 sticky at 400 % zoom | **Fixed** | At 320x256 both dialogs have `position: static` header and footer. |
+| E1 | **Unchanged and correct** | `FOCUS button#e1-retry` at 70 ms, one alert at 251 ms; `data-testid="e1-retry"` present. |
+| E2 (`?test&jobTimeoutMs=1`) | **Works** | Tray shows "That took too long / Try again, or use a smaller photo." with Try again focused (537 ms) and one alert (718 ms); axe clean. |
+| 404 | **Clean** | `/no-such-page` returns 404 with title "Page not found - Color Palette Extractor", one `h1`, `main`, skip link, return links; axe 0 violations. |
+
+### New items
+
+**G1 (Low, Milo) U2 banner: role and speech disagree, and it takes focus.** After a version upgrade from another connection, the U2 banner has `role="status"` (Sable's S8 mapping), but `showBanner` is called with `focusIndex: 0`, so focus jumps to "Reload" and the text is written to the **alert** region ("A new version is ready. Reload to keep using the app."), 3.6 s after the person had focus on a swatch. U1 uses the polite status channel correctly. Decide and align: (a) treat U2 as non-urgent: no focus move, announce through the status region (consistent with `role=status`); or (b) keep the focus move and the alert, and give the banner `role="alert"` as Wren's spec says. I recommend (a) because the app already disables adding and the Reload button stays reachable in the banner area; stealing focus mid-task is the larger cost. The "{n} more messages" button could not be exercised (only two banners were reachable: E1 + U2, both rendered, axe clean); please add a Tess test for three banners and for the button's `aria-expanded` and name.
+
+**G2 (Info) Stale polite statuses before an error alert.** In the E2 run (a 1 ms timeout, so artificial) the statuses "Preparing the photo..." and "Preparing the color engine..." were written 24 ms after the focus moved to Try again and 150 ms before the E2 alert. With the real 20 s timeout the progress callbacks are long finished, so this is not expected in practice; if it is cheap, call `cancelAnnouncements()` at the start of `trayError` (as `onResult` does) so nothing queued can speak between the focus and the alert.
+
+### Still not covered
+Screen readers; E3/E3b via a forced out-of-memory; U1 with a real blocked upgrade; S1 through a real quota error and D5; import and export announcements inside Settings; drag/drop and paste; the live camera with the fake device; Safari and Firefox; real Windows contrast themes. `tests/a11y/recheck.mjs` is the place to add the E3 and U1 cases.

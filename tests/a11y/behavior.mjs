@@ -208,6 +208,7 @@ const tabTo = async (page, pred, max = 60) => { for (let i = 0; i < max; i++) { 
   const l = (await ev(pg, () => window.__log)).filter((x) => x.kind === 'live' && x.t >= tP);
   const hint = await ev(pg, () => { const d = document.activeElement.getAttribute('aria-describedby'); const h = d && document.getElementById(d); return h ? h.textContent : ''; });
   log('K4.D6.announce', l.length || /Ctrl\+C/.test(hint) ? 'PASS' : 'FAIL', 'D6: the hint reaches a screen reader (live write or aria-describedby on the focused value)', { live: l.map((x) => x.text), hint });
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(250);
   log('K4.D6.esc', (await ev(pg, () => document.activeElement.classList.contains('swatch'))) ? 'PASS' : 'FAIL', 'Esc returns focus to swatch');
   await context.close();
 }
