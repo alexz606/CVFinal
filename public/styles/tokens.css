@@ -47,7 +47,7 @@
 
   /* Ink. Rule: only --ink and --ink-2 are used as TEXT on glass. */
   --ink: #111114;                       /* 17.9:1 on --surface */
-  --ink-2: #3c3c43;                     /* secondary text; >= 5.49:1 on worst-case regular glass */
+  --ink-2: #34343a;                     /* secondary text; >= 5.2:1 on worst-case regular glass incl. .08 palette tint */
   --ink-on-accent: #ffffff;
   --ink-disabled: rgb(60 60 67 / .45);  /* exempt from 1.4.3 (disabled), keep >= 3:1 where possible */
 
@@ -68,7 +68,7 @@
   --info-icon: #0058c7;
 
   /* Focus: two-tone ring (gap + ring) so it is >= 3:1 on glass, swatches and photos alike */
-  --focus: #0058c7;
+  --focus: #004aa8;                     /* >= 3.5:1 on worst-case regular glass, 8.3:1 on white */
   --focus-gap: #ffffff;
   --focus-width: 3px;
   --focus-offset: 2px;
@@ -86,7 +86,8 @@
   --glass-border: rgb(255 255 255 / .6);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / .55);   /* specular top edge */
   --palette-tint: 128 128 128;          /* app sets "r g b" of the dominant color on the tray (optional) */
-  --palette-tint-alpha: 0;              /* clamped to .12 in .glass; contrast re-measured at .12 */
+  --palette-tint-alpha: 0;              /* app sets 0..1; clamped to --palette-tint-max */
+  --palette-tint-max: .08;              /* contrast measured at .08; 0 under reduced transparency/contrast */
 
   /* Elevation */
   --shadow-1: 0 1px 2px rgb(0 0 0 / .08), 0 1px 1px rgb(0 0 0 / .04);
@@ -143,7 +144,7 @@
     --scrim: rgb(0 0 0 / .55);
 
     --ink: #f5f5f7;
-    --ink-2: #c7c7cc;                   /* >= 5.30:1 on worst-case regular glass */
+    --ink-2: #d1d1d6;                   /* >= 5.1:1 on worst-case regular glass incl. track + .08 tint */
     --ink-on-accent: #ffffff;
     --ink-disabled: rgb(235 235 245 / .38);
 
@@ -161,11 +162,11 @@
     --success-icon: #5fd47f;
     --info-icon: #64a8ff;
 
-    --focus: #64a8ff;
+    --focus: #7db6ff;                   /* >= 3.7:1 on worst-case regular glass */
     --focus-gap: #000000;
 
     --glass-tint: 28 28 30;
-    --glass-alpha: .80;                 /* .70 measured 5.76:1 over white photos; .80 -> 8.20:1 */
+    --glass-alpha: .84;                 /* .70 gave 5.76:1; .80 gave 8.25:1 for ink but 4.2:1 for ink-2 on a --fill track; .84 clears both */
     --glass-alpha-thick: .90;
     --glass-alpha-fb: .96;
     --glass-alpha-thick-fb: .98;
@@ -199,7 +200,7 @@
     --glass-blur: 0px;
     --glass-blur-thick: 0px;
     --glass-saturate: 1;
-    --palette-tint-alpha: 0;            /* no palette tint on solid surfaces */
+    --palette-tint-max: 0;              /* no palette tint on solid surfaces (inline alpha cannot override) */
     --glass-border: var(--hairline);
     --glass-highlight: inset 0 0 0 0 transparent;
   }
@@ -212,7 +213,7 @@
     --glass-alpha-thick: 1;
     --glass-blur: 0px;
     --glass-blur-thick: 0px;
-    --palette-tint-alpha: 0;
+    --palette-tint-max: 0;
     --hairline: currentColor;
     --glass-border: currentColor;
     --ink-2: var(--ink);
@@ -278,8 +279,8 @@ body {
 .glass {
   color: var(--ink);
   background:
-    linear-gradient(rgb(var(--palette-tint) / min(var(--palette-tint-alpha), .12)),
-                    rgb(var(--palette-tint) / min(var(--palette-tint-alpha), .12))),
+    linear-gradient(rgb(var(--palette-tint) / min(var(--palette-tint-alpha), var(--palette-tint-max))),
+                    rgb(var(--palette-tint) / min(var(--palette-tint-alpha), var(--palette-tint-max)))),
     rgb(var(--glass-tint) / var(--glass-alpha));
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
           backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
