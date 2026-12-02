@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0d">
+<title>How it works — Color Palette Extractor</title>
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/app.css">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="glass bar bar--page">
+  <a class="brand" href="index.html"><span class="chevron" aria-hidden="true">&#8249;</span> Color Palette Extractor</a>
+</header>
+<main id="main" class="prose">
+  <h1>How it works</h1>
+  <p class="lead">Pick a photo and the app shows its main colors. Here is what happens, in plain words.</p>
+
+  <h2 id="privacy">Your photos stay on this device</h2>
+  <p>Colors are found right in your browser. Nothing is uploaded, and there are no accounts or trackers. Your library is stored only in this browser.</p>
+
+  <h2 id="opencv">OpenCV.js does the looking</h2>
+  <p>OpenCV is a well-known open-source toolkit for working with images. OpenCV.js is the same toolkit prepared to run inside a web page. This app uses version 4.13.0, and the file is served from this site, not from anywhere else.</p>
+
+  <h2 id="webassembly">WebAssembly makes it fast</h2>
+  <p>WebAssembly is a way for browsers to run code that was built for speed. OpenCV was written in C++, and WebAssembly lets that code run in your browser. That is why your first visit downloads about 11 MB. After that, your browser keeps it.</p>
+
+  <h2 id="worker">A Web Worker keeps the page smooth</h2>
+  <p>Finding colors is hard work. A Web Worker is a helper that runs in the background, so buttons and scrolling keep responding while it thinks.</p>
+
+  <h2 id="kmeans">k-means finds the colors</h2>
+  <p>k-means is a way to sort thousands of pixels into a few groups of similar color. The app shrinks your photo first, then asks k-means for 6 groups by default. The middle color of each group becomes a swatch, and bigger groups come first. Shades that are almost identical are merged, so you don't get two swatches that look the same. You can change the number of colors in Settings.</p>
+
+  <h2 id="indexeddb">IndexedDB is your library</h2>
+  <p>IndexedDB is a small database built into your browser. Each photo and its palette are saved there, which is why they are still here after you refresh the page. Because the library lives only in this browser on this device, clearing site data or using a private window removes it. Use Export in Settings to keep a backup.</p>
+
+  <h2 id="stuck">If something gets stuck</h2>
+  <p>Use the button in the message that appears, such as Try again. As a last step, go to the app's home page and choose the Settings button in the top bar, then choose Reset app data. That deletes the library saved in this browser, so export a backup first if you want to keep it.</p>
+
+  <p>Want to go deeper? See <a href="resources.html">Resources</a>.</p>
+</main>
+<footer class="site-footer">
+  <nav aria-label="Footer">
+    <ul class="footer-nav">
+      <li><a href="how-it-works.html" aria-current="page">How it works</a></li>
+      <li><a href="resources.html">Resources</a></li>
+    </ul>
+  </nav>
+</footer>
+</body>
+</html>

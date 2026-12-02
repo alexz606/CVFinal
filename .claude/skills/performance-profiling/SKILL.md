@@ -14,7 +14,7 @@ Owner: `wasm-expert` · Used by: `opencv-js-expert`, `qa-test-engineer`, `fronte
 | Extraction, 256 px image, K=6 | ≤ 300 ms in worker |
 | Main thread long tasks during extraction | none > 50 ms |
 | Worker heap after 50 extractions | flat (no steady growth); recycle the worker above 512 MiB (`timings.heapBytes`, D-008 A1) |
-| Input sizes | clamp `maxSide` ≤ 1024, `resultMaxSide` ≤ 2048, decode ≤ 4096 px long side: an allocation past 1 GiB of heap kills the tab with no error |
+| Input sizes | clamp `maxSide` ≤ 1024 (now 512 in worker.js, with `k` ≤ 16), `resultMaxSide` ≤ 2048, decode ≤ 4096 px long side: an allocation past 1 GiB of heap kills the tab with no error |
 | Library grid with 200 entries | first paint ≤ 1 s (thumbnails only) |
 
 ## Measure

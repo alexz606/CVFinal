@@ -28,8 +28,9 @@ Build facts (4.13.0): heap starts **128 MB**, grows, max **1 GB**; growing detac
 6. Code review: count allocations vs. deletes in each function; reject PRs that don't match.
 7. **One allocation that needs the heap to grow past 1 GiB crashes the whole tab, with no catchable error**
    (Arlo, measured: one 16500×16500 RGBA Mat on a fresh heap; this runtime's heap-resize hook reports success after
-   capping growth at 1 GiB). So clamp sizes *before* OpenCV sees them (D-008 A1): `maxSide` ≤ 1024,
-   `resultMaxSide` ≤ 2048, decode at ≤ 2× the requested size with a hard 4096 px long side. Do not rely on try/catch.
+   capping growth at 1 GiB). So clamp sizes *before* OpenCV sees them (D-008 A1): `maxSide` ≤ 1024 (tightened to 512 with
+   `k` ≤ 16 in `public/worker.js` after the palette review), `resultMaxSide` ≤ 2048, decode at ≤ 2× the requested size with a
+   hard 4096 px long side. Do not rely on try/catch.
 8. Failures below the cap are catchable but odd: a C++ allocation failure throws a **bare number** (exception pointer;
    this build has no `cv.exceptionFromPtr`), a JS-side one a `RangeError`. Map both to E3. Since memory never shrinks,
    **respawn the worker after E3**, and recycle it after any job that leaves the heap above **512 MiB**.

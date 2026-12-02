@@ -8,8 +8,28 @@
 <script>
   const out = document.getElementById('out');
   const worker = new Worker('harness-worker.js');
-  const t = setTimeout(() => { window.__result = { ok: false, log: ['harness timed out after 55 s'] }; }, 55000);
-  worker.onmessage = (e) => { clearTimeout(t); out.textContent = e.data.log.join('\n'); window.__result = e.data; };
+  const t = setTimeout(() => { window.__result = { ok: false, log: ['harness timed out after 58 s'] }; }, 58000);
+  // 4096² input, resultMaxSide 2048: one fresh worker per (maxSide, k) so each heap top belongs to one job
+  const bigCases = [[1024, 6], [1024, 10], [1024, 16], [512, 10], [512, 16], [256, 16], [256, 6]];
+  const runBig = ([maxSide, k]) => new Promise((resolve) => {
+    const w = new Worker('harness-worker.js?case=' + maxSide + ',' + k);
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); resolve({ ok: false, row: { maxSide, k, error: e.message } }); };
+  });
+  worker.onmessage = async (e) => {
+    worker.terminate();
+    const res = e.data, f = (v) => v.toFixed(1);
+    res.log.push('T12 4096² input, resultMaxSide 2048 (fresh worker each): maxSide | k | total ms | kmeans ms | quantize ms | samples (stride) | heap top MiB (before→after) | Wasm heap MiB | top 3');
+    for (const c of bigCases) {
+      const b = await runBig(c), r = b.row;
+      if (r.error) res.log.push(`FAIL T12 ${c}: ${r.error}`);
+      else res.log.push(`T12 ${r.maxSide} | ${r.k}→${r.kUsed} | ${f(r.ms)} | ${f(r.kmeans)} | ${f(r.quantize)} | ${r.samples} (${r.stride}) | ${f(r.brk0)}→${f(r.brk)} | ${r.heap} | ${r.top}`);
+      const pass = b.ok && r.ms < 20000 && r.heap <= 128;
+      res.log.push((pass ? 'PASS' : 'FAIL') + ` T12 ${c}: valid, < 20 s, Wasm heap stays 128 MiB`);
+      res.ok = res.ok && pass;
+    }
+    clearTimeout(t); out.textContent = res.log.join('\n'); window.__result = res;
+  };
   worker.onerror = (e) => { clearTimeout(t); window.__result = { ok: false, log: ['worker error: ' + e.message + ' @' + e.lineno] }; };
 </script>
 </html>

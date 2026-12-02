@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Re-run every runnable worked example in knowledge/ and print a one-line result per example.
 # Usage (from the repo root):  bash knowledge/_tools/verify-all.sh
-# Optional env: OPENCV_JS=/path/to/opencv.js (OpenCV examples; skipped if missing)
-#               AXE_JS=/path/to/axe-core/axe.min.js (accessibility example 01; skipped if missing)
+# OpenCV examples need public/vendor/opencv/4.13.0/opencv.js (counted as a failure if missing).
+# Optional env: AXE_JS=/path/to/axe-core/axe.min.js (accessibility example 01; skipped if missing)
 # Needs: node >= 20, python3 (+ PyYAML for the team check), the `playwright` package with Chromium.
 set -u
 cd "$(dirname "$0")/../.."
@@ -15,15 +15,14 @@ skipit() { echo "SKIP  $1 ($2)"; skip=$((skip+1)); }
 C="node knowledge/_tools/run-in-chromium.mjs"
 K=knowledge
 
-# OpenCV.js (needs the real opencv.js)
-OPENCV_JS="${OPENCV_JS:-public/vendor/opencv/4.13.0/opencv.js}"
-if [ -f "$OPENCV_JS" ]; then
-  export OPENCV_JS
+# OpenCV.js examples run in Chromium (a classic worker via run.html), NOT under node: they need the real opencv.js,
+# which `run-in-chromium.mjs .` serves from the repo root (the worker loads /public/vendor/opencv/4.13.0/opencv.js).
+if [ -f public/vendor/opencv/4.13.0/opencv.js ]; then
   for f in 01-load-and-mat-lifecycle/load-and-mat.js 02-kmeans-palette/kmeans-palette.js 03-crop-to-subject/crop-to-subject.js; do
-    run "opencv-js-expert/$f" node "$K/opencv-js-expert/examples/$f"
+    run "opencv-js-expert/$f" $C . "$K/opencv-js-expert/examples/run.html?ex=$f"
   done
 else
-  skipit "opencv-js-expert/* (3)" "no opencv.js at $OPENCV_JS"
+  fail=$((fail+1)); echo "FAIL  opencv-js-expert/* (3): public/vendor/opencv/4.13.0/opencv.js is missing"
 fi
 
 run "wasm-expert/01-module-instance-memory" node $K/wasm-expert/examples/01-module-instance-memory/wasm-basics.mjs

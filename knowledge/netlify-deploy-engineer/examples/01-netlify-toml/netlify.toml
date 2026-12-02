@@ -1,13 +1,15 @@
 # Example netlify.toml for the Color Palette Extractor (static, no build step, no functions).
 # Syntax: https://docs.netlify.com/build/configure-builds/file-based-configuration/
 #         https://docs.netlify.com/manage/routing/headers/
+# Policy: docs/decisions.md D-003 (page CSP on explicit HTML paths, worker CSP on /worker.js only), docs/security.md.
+# The project's real file is /netlify.toml (it lists every HTML path, with and without .html and trailing slash).
 [build]
   publish = "public"
   command = ""
 
 # Versioned vendor files never change at the same URL -> cache for a year, no revalidation.
 [[headers]]
-  for = "/vendor/opencv/*"
+  for = "/vendor/opencv/4.13.0/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
@@ -18,12 +20,30 @@
     Content-Type = "application/wasm"
     Cache-Control = "public, max-age=31536000, immutable"
 
-# Security headers for every response. CSP: see knowledge/privacy-security-reviewer (the opencv.js
-# worker needs 'wasm-unsafe-eval'; whether it also needs 'unsafe-eval' must be tested with the real file).
+# Shared non-CSP headers can stay on /*. NEVER put the CSP on /*: it would also reach /worker.js, which must get
+# exactly ONE Content-Security-Policy (two policies on one response are both enforced, the stricter wins).
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer"
     Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
+
+# PAGE CSP: explicit HTML paths only. No 'unsafe-eval'; no inline script or style.
+[[headers]]
+  for = "/"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; img-src 'self' blob: data:; media-src 'self' blob: mediastream:; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+
+# WORKER CSP: only /worker.js (a worker's policy comes from its own response). Measured with the real opencv.js 4.13.0
+# (tests/fixtures/csp-probe): 'wasm-unsafe-eval' alone fails with EvalError (Embind uses new Function), and opencv.js
+# fetches its embedded data: Wasm, so connect-src needs data: too.
+[[headers]]
+  for = "/worker.js"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-src 'self' data:; object-src 'none'; base-uri 'none'"

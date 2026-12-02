@@ -5,8 +5,10 @@
   "type": "module",
   "description": "Browser-only Color Palette Extractor (static site, OpenCV.js 4.13.0). No runtime dependencies.",
   "scripts": {
+    "serve": "node scripts/serve-local.mjs",
     "test:unit": "node --test \"tests/unit/**/*.test.mjs\"",
     "test:e2e": "node --test \"tests/e2e/**/*.test.mjs\"",
-    "test": "npm run test:unit && npm run test:e2e"
+    "test:harness": "node tests/fixtures/worker-harness/run.mjs && node knowledge/_tools/run-in-chromium.mjs . tests/fixtures/db-harness/index.html && node knowledge/_tools/run-in-chromium.mjs . tests/fixtures/opencv-harness/index.html && node tests/fixtures/csp-probe/run.mjs",
+    "test": "npm run test:unit && npm run test:harness && npm run test:e2e"
   }
 }

@@ -27,6 +27,10 @@ The quotas are computed from **total** disk size, not free space, "to avoid fing
   the group limit. Values are estimates; cross-origin data may be padded.
 - "Attempting to store more than an origin's quota using IndexedDB, Cache, or OPFS … fails with a QuotaExceededError
   exception." Wrap writes and free space first.
+- **Reproduce it for real (Tess, `tests/e2e/db.test.mjs`):** in Chromium, CDP `Storage.overrideQuotaForOrigin` with
+  `quotaSize` in **bytes** (e.g. `50_000`), then write about 20 MB: a real `QuotaExceededError` comes back (mapped to
+  `DbError` S1). A quota near the write size did not stop 3-8 MB writes in Quinn's first attempts; make it far smaller than
+  the write. Verified by Tess; the test skips itself (UNVERIFIED) if a Chromium build ignores the override.
 
 ## Eviction
 - Storage pressure: LRU by origin; persistent origins are skipped. Chrome uses at most 80% of the disk across all origins.
@@ -36,4 +40,4 @@ The quotas are computed from **total** disk size, not free space, "to avoid fing
 
 ## Applies to this app
 Store downscaled JPEGs plus thumbnails. Call `persist()` after the first save. Show usage in Settings. Handle
-`QuotaExceededError` with a "library full" state. Offer Export/Import because eviction or Clear site data wipes everything.
+`QuotaExceededError` (`DbError` S1) with a "library full" state. Offer Export/Import because eviction or Clear site data wipes everything.

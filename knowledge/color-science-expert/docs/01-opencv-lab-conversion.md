@@ -27,6 +27,11 @@ the separate `COLOR_LRGB2Lab` / `COLOR_Lab2LRGB` codes exist for linear RGB (see
 red (53.24, 80.09, 67.20) and blue (32.30, 79.19, −107.86) within 0.1.
 
 ## Consequences for the palette
+> **Decision D-004 R3: the app clusters in true CIELAB floats, not 8-bit Lab** (`public/js/vision/palette.js`: convert a
+> `CV_32FC3` image scaled to 0..1, so L is 0-100; fixture colours return within ΔE < 0.5, grey has chroma 0). The 8-bit
+> notes below stay for reference (and for `color.mjs`'s scaling test). `finalizePalette` merges at ΔE76 < 8 and drops entries
+> under `minShare` 0.01 (Iris's review, `docs/design/palette-review-iris.md`).
+
 - k-means on an 8-bit Lab image clusters on **scaled** L (0–255) and offset a/b. Distances in L are stretched by 2.55,
   so L differences weigh slightly more than in true Lab. That is acceptable for palettes. Convert centers back with
   `COLOR_Lab2RGB` on a CV_8UC3 Mat, or convert to true Lab (`L·100/255`, `a−128`, `b−128`) before computing ΔE.

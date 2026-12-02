@@ -20,7 +20,8 @@ test('label text on arbitrary swatches always reaches >= 4.5:1', () => {
     console.log(`${toHex(s)} -> ${text} text, ${ratio.toFixed(2)}:1`);
     assert.ok(ratio >= 4.5, `${toHex(s)} ${ratio}`);
   }
-  // Proof that black-or-white always works: the worse case is mid-gray, max(min) ≈ 4.58:1
+  // Black-or-white always clears 4.5:1, with a thin margin: worst over all greys is 4.61:1 at grey 117; worst over all sRGB
+  // colours is 4.58:1 at rgb(75,125,135) (Sable's sweep, step 5). #808080 gives 5.32:1, which is NOT the worst case.
 });
 
 test('merge near-duplicate k-means centers and format output', () => {

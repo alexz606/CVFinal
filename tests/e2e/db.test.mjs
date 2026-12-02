@@ -153,3 +153,85 @@ test('real quota failure surfaces as DbError S1', async (t) => {
     assert.equal(out.code, 'S1', JSON.stringify(out));
   } finally { await context.close(); }
 });
+
+// ---- regression tests for Quinn's fixes (review 1R-d) and restoreEntry -------------------------
+
+const SEED = `(async () => {
+  const db = await import('/js/db.js');
+  return db.savePhotoWithPalette({ name: 'seed', createdAt: 5, original: new Blob(['o'], { type: 'image/jpeg' }),
+    result: new Blob(['r'], { type: 'image/png' }), thumb: new Blob(['t'], { type: 'image/jpeg' }), colors: [{ hex: '#112233', share: 1 }], k: 3 });
+})()`;
+
+test('regression: resetAppData while a connection is still opening does not hang or leave a connection', async () => {
+  const context = await browser.newContext();
+  try {
+    const page = await newPage(context);
+    await page.evaluate(SEED);
+    await page.reload(); await page.route(`**/${BLANK}`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>t</title>' })); await page.goto(server.url + BLANK);
+    const out = await page.evaluate(async () => {
+      const db = await import('/js/db.js');
+      const opening = db.openDb();                       // NOT awaited: connection is still opening
+      let blocked = false;
+      await db.resetAppData({ onBlocked: () => { blocked = true; } });
+      await opening.catch(() => {});
+      const entries = await db.listEntries();            // reopens a fresh, empty database
+      return { blocked, n: entries.length };
+    });
+    assert.deepEqual(out, { blocked: false, n: 0 });
+  } finally { await context.close(); }
+});
+
+test('regression: resetAppData works without a prior openDb()', async () => {
+  const context = await browser.newContext();
+  try {
+    const page = await newPage(context);
+    await page.evaluate(SEED);
+    await page.reload(); await page.route(`**/${BLANK}`, (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>t</title>' })); await page.goto(server.url + BLANK);
+    const n = await page.evaluate(async () => {
+      const db = await import('/js/db.js');
+      await db.resetAppData();                           // first db.js call in this page
+      return (await db.listEntries()).length;
+    });
+    assert.equal(n, 0);
+  } finally { await context.close(); }
+});
+
+test('regression: import with a conflicting palette id for the same photo succeeds and keeps one palette', async () => {
+  const context = await browser.newContext();
+  try {
+    const page = await newPage(context);
+    await page.evaluate(SEED);
+    const out = await page.evaluate(async () => {
+      const db = await import('/js/db.js');
+      const doc = JSON.parse(await (await db.exportLibrary()).text());
+      doc.palettes[0].id = 'other-palette-id';           // same photoId, different palette id -> unique index conflict
+      doc.palettes[0].colors = [{ hex: '#abcdef', share: 1 }];
+      const r = await db.importLibrary(new Blob([JSON.stringify(doc)], { type: 'application/json' }));
+      const list = await db.listEntries();
+      const raw = await new Promise((res, rej) => {
+        const q = indexedDB.open('palette-library'); q.onerror = () => rej(q.error);
+        q.onsuccess = () => { const c = q.result.transaction('palettes').objectStore('palettes').count(); c.onsuccess = () => { q.result.close(); res(c.result); }; };
+      });
+      return { r, n: list.length, hex: list[0].colors[0].hex, palettes: raw };
+    });
+    assert.deepEqual(out, { r: { photos: 1, palettes: 1 }, n: 1, hex: '#abcdef', palettes: 1 });
+  } finally { await context.close(); }
+});
+
+test('restoreEntry: delete then restore brings back the same id, Blobs and palette (Undo delete)', async () => {
+  const context = await browser.newContext();
+  try {
+    const page = await newPage(context);
+    const id = await page.evaluate(SEED);
+    const out = await page.evaluate(async (id) => {
+      const db = await import('/js/db.js');
+      const entry = await db.getEntry(id);
+      await db.deleteEntry(id);
+      const gone = (await db.listEntries()).length;
+      const back = await db.restoreEntry(entry);
+      const again = await db.getEntry(id);
+      return { gone, back, name: again.name, colors: again.colors, orig: await again.original.text(), n: (await db.listEntries()).length };
+    }, id);
+    assert.deepEqual(out, { gone: 0, back: id, name: 'seed', colors: [{ hex: '#112233', share: 1 }], orig: 'o', n: 1 });
+  } finally { await context.close(); }
+});

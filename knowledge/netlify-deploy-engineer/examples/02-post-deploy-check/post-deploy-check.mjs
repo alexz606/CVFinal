@@ -8,9 +8,11 @@ import { readFileSync } from 'node:fs';
 const CHECKS = [
   { path: '/vendor/opencv/4.13.0/opencv.js', expect: { 'cache-control': /max-age=31536000.*immutable/ } },
   { path: '/index.html', expect: { 'cache-control': (v) => !v || !/immutable/.test(v),
-                                   'content-security-policy': /'wasm-unsafe-eval'/,
+                                   'content-security-policy': (v) => /'wasm-unsafe-eval'/.test(v ?? '') && !/'unsafe-eval'/.test(v ?? ''),
                                    'x-content-type-options': /^nosniff$/ } },
-  { path: '/worker.js', expect: { 'content-security-policy': /worker-src 'self'/ } },
+  // D-003: the worker response carries its OWN policy: 'unsafe-eval' (opencv.js Embind) and connect-src 'self' data:.
+  // fetch() joins duplicate headers with ", ", so exactly-one is checked as "no ', default-src' in the value".
+  { path: '/worker.js', expect: { 'content-security-policy': (v) => /'unsafe-eval'/.test(v ?? '') && /connect-src 'self' data:/.test(v ?? '') && !/, default-src/.test(v ?? '') } },
 ];
 
 async function check(base) {
@@ -45,7 +47,11 @@ if (base === '--self-test') {
   const rules = headerRulesFromToml(readFileSync(new URL('../01-netlify-toml/netlify.toml', import.meta.url), 'utf8'));
   server = http.createServer((req, res) => {
     const headers = { 'content-type': 'text/plain' };
-    for (const r of rules) if (matches(r.for, req.url)) Object.assign(headers, r.values);
+    for (const r of rules) if (matches(r.for, req.url)) {
+      for (const [k, val] of Object.entries(r.values)) {   // like Netlify: the same header from two rules is joined
+        headers[k] = k in headers && k === 'Content-Security-Policy' ? `${headers[k]}, ${val}` : val;
+      }
+    }
     res.writeHead(200, headers).end();
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

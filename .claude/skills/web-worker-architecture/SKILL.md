@@ -17,10 +17,10 @@ Worker → main:
 - `{ type: 'result', id, palette, quantized: {width, height, buffer}, timings: {wait, decode, extract, total, heapBytes} }`
 - `{ type: 'error', id, code: 'E3' | 'E_PIPELINE', message }`
 Client rejects with `VisionError` code `E1` (engine failed / not ready in 30 s), `E2` (20 s watchdog), `E3` (out of memory),
-`E_PIPELINE`, `CANCELLED`. The worker clamps `maxSide` ≤ 1024 and `resultMaxSide` ≤ 2048 and caps decode at 4096 px (one
-allocation past 1 GiB of heap kills the tab with no catchable error); the client **recycles the worker above 512 MiB heap**
-and **respawns it after E3** (Wasm memory never shrinks). UNVERIFIED which `maxSide` cap is final: D-008 says 1024,
-`public/worker.js` currently has `MAX_SIDE_LIMIT = 512` (1024 with K=32 passed the 20 s watchdog).
+`E_PIPELINE`, `CANCELLED`. The worker clamps `maxSide` and `resultMaxSide` (≤ 2048) and caps decode at 4096 px (one allocation past 1 GiB of heap
+kills the tab with no catchable error); the client **recycles the worker above 512 MiB heap** and **respawns it after E3**
+(Wasm memory never shrinks). `maxSide` cap: D-008 A1 says 1024; after Arlo's palette review (`docs/design/review-arlo-palette.md`)
+`public/worker.js` clamps `maxSide` ≤ 512 and `k` ≤ 16 (1024 with K=32 ran past the 20 s watchdog). The code is the source of truth.
 
 ## Rules
 - One worker for the app's lifetime; it owns the OpenCV runtime.

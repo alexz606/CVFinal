@@ -16,13 +16,18 @@ Reference code: `docs/03-indexeddb-storage.md` §4.
 2. **One logical change = one transaction.** Save `photos` + `palettes` (+ `history`) together
    in one `readwrite` transaction; delete photo + palette together. Never split.
 3. Resolve on `tx.oncomplete`; reject on `tx.onerror` / `tx.onabort` (`QuotaExceededError`,
-   `ConstraintError`).
+   `ConstraintError`). **In `tx.onerror`, `tx.error` is `null`: read `event.target.error`** (`tx.error` is set in `onabort`).
+   Map every failure with `toDbError` to a `DbError` code (S1 quota, U1, U2, VERSION, UNKNOWN); the UI shows copy by code.
+   Touching a transaction after it auto-committed throws **`InvalidStateError`** in Chromium (not
+   `TransactionInactiveError`); treat both as "the write was lost".
 4. Use `readonly` for reads; scope transactions to the stores you need.
-5. **Blobs:** store `Blob` objects directly (supported by structured clone). Store a downscaled
-   JPEG (long side ~1600 px, quality ~0.85) and a ~256 px thumbnail — not the original file.
+5. **Blobs:** store `Blob` objects directly (supported by structured clone). The built record has three: `original`
+   (JPEG re-encoded, long side ≤ 2048), `result` (quantized PNG) and `thumb` (JPEG, long side ≤ 320) — never the raw upload.
+   `listEntries()` returns `{id, name, createdAt, thumb, colors}` without the big Blobs; `getEntry(id)` has all.
 6. Display: `URL.createObjectURL(blob)`; `URL.revokeObjectURL` when the element is removed.
 7. Listing: open a cursor on the `createdAt` index with direction `'prev'` (newest first);
    page it (e.g. 30 at a time) for large libraries.
-8. Expose a small promise-based module (`db.js`): `openDb`, `savePhotoWithPalette`,
-   `listPalettes`, `getPhoto`, `deleteEntry`, `getSetting`, `setSetting`, `exportLibrary`.
-   UI code never calls `indexedDB` directly.
+8. The promise-based module is `public/js/db.js`: `openDb`, `closeDb`, `savePhotoWithPalette`, `listEntries`, `getEntry`,
+   `deleteEntry`, **`restoreEntry(entry)`** (Undo: re-insert exactly what `getEntry` returned, same ids, one transaction;
+   D-006), `getSetting`, `setSetting`, `estimateStorage`, `requestPersist`, `exportLibrary` / `importLibrary` (JSON, images
+   base64, import merges), **`resetAppData({onBlocked})`**. UI code never calls `indexedDB` directly.

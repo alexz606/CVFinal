@@ -39,3 +39,23 @@ Verified (example 03): after transferring a 262,144-byte buffer, the sender's `b
 4. The worker catches every error and posts `{type:'error', id}`, so it never leaves a job hanging.
 5. A watchdog timer per job: on timeout, `terminate()`, create a new worker and reject the job.
 6. The main thread stays responsive. In the example, timers kept firing while the worker computed.
+
+## Measured with the real opencv.js 4.13.0 in this app (Arlo, Remy, Vera; D-002, D-008)
+Not from MDN: these come from running the real file in Chromium (`tests/fixtures/worker-harness`,
+`tests/fixtures/opencv-harness`, `tests/fixtures/csp-probe`).
+- **Readiness.** After `importScripts('vendor/opencv/4.13.0/opencv.js')`, `self.cv` is an Emscripten **thenable Module,
+  not a Promise** (`cv instanceof Promise === false`, `cv.Mat` undefined). `(cv instanceof Promise) ? await cv : cv`
+  therefore uses `cv` before init; `await cv` **never settles** (resolving a Promise with a thenable whose `then` calls
+  back synchronously loops forever in microtasks and starves the worker's event loop: no message, even a 20 s timer
+  never fired, so the worker spins). Use `self.cv` if `self.cv.Mat` exists, else
+  `new Promise(r => self.cv.then(m => { delete m.then; r(m); }))`.
+- **One allocation past 1 GiB kills the tab.** An allocation that needs the Wasm heap to grow past its 1 GiB maximum
+  (measured: one 16500×16500 RGBA Mat on a fresh heap) crashes the whole renderer process with no catchable error:
+  this runtime's heap-resize hook reports success after capping growth at 1 GiB. Prevention (D-008 A1): clamp sizes
+  before OpenCV sees them (`maxSide` ≤ 1024 in D-008 A1, tightened to 512 with `k` ≤ 16 in `public/worker.js` after Arlo's palette review; `resultMaxSide` ≤ 2048; decode ≤ 4096 px long side) and **recycle the
+  worker above 512 MiB heap** (`cv.HEAP8.length`, exposed; 128 MiB at start).
+- **Failures below the cap are catchable but odd.** A failed C++ allocation throws a **bare number** (an exception
+  pointer; this build has no `cv.exceptionFromPtr`); a failed JS-side allocation throws `RangeError` ("Out of memory at
+  ImageData creation."). Map both to E3. Wasm memory never shrinks, so **respawn the worker after E3**.
+- **Cancel** discards the job result (job id ignored); it does not terminate the worker (D-005 W2). The 20 s watchdog
+  (E2) is what terminates and respawns.

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0b0d">
+<title>Reset app data — Color Palette Extractor</title>
+<link rel="stylesheet" href="styles/tokens.css">
+<link rel="stylesheet" href="styles/app.css">
+<script type="module" src="js/reset-page.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="glass bar bar--page">
+  <a class="brand" href="index.html"><span class="chevron" aria-hidden="true">&#8249;</span> Color Palette Extractor</a>
+</header>
+<main id="main" class="prose reset">
+  <div class="surface reset__panel">
+    <svg class="glyph glyph--lg" id="reset-glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 2.5 18 16.5H2z"/><path d="M10 8v4M10 14.2v.1"/></svg>
+    <h1 id="reset-title" tabindex="-1">Reset app data?</h1>
+    <p id="reset-body">This clears everything this app saved in this browser, and your settings. This can't be undone.</p>
+    <p id="reset-working" class="reset__working" tabindex="-1" hidden>
+      <span class="spinner" aria-hidden="true"></span> Resetting…
+    </p>
+    <div class="progress progress--indeterminate" id="reset-bar" aria-hidden="true" hidden></div>
+    <div class="btn-row" id="reset-actions">
+      <a class="btn btn--secondary" id="reset-cancel" href="index.html">Cancel</a>
+      <button type="button" class="btn btn--tertiary" id="reset-export" hidden>Export backup first</button>
+      <button type="button" class="btn btn--danger" id="reset-go">Reset app data</button>
+    </div>
+    <p id="reset-saved" class="inline-line" hidden>
+      <svg class="glyph glyph--success" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8"/><path d="m6.5 10.3 2.4 2.4 4.6-5"/></svg>
+      <span>Backup saved.</span>
+    </p>
+  </div>
+  <div class="visually-hidden" id="reset-status" role="status" aria-live="polite"></div>
+  <div class="visually-hidden" id="reset-alert" role="alert"></div>
+</main>
+<noscript><p class="noscript">This app needs JavaScript. Turn it on and reload.</p></noscript>
+</body>
+</html>

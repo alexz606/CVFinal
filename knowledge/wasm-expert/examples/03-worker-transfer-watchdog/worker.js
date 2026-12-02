@@ -1,5 +1,6 @@
 // Classic worker for example 03. In the app this file would also do:
-//   importScripts('vendor/opencv/4.13.0/opencv.js'); self.cv = await cv; postMessage({type:'ready'})
+//   importScripts('vendor/opencv/4.13.0/opencv.js'); wait with self.cv.then(m => { delete m.then; ... }) (D-002: `cv` is a
+//   thenable, `await cv` never settles); then postMessage({type:'ready'})
 self.onmessage = ({ data }) => {
   const { type, id } = data;
   try {

@@ -6,17 +6,18 @@ description: "The palette-library IndexedDB schema (photos, palettes, settings, 
 # IndexedDB schema and migrations
 
 Owner: `indexeddb-expert` · Used by: `qa-test-engineer`
-Reference: `docs/03-indexeddb-storage.md` §2–3.
+Reference: `docs/03-indexeddb-storage.md` §2–3 and the built module `public/js/db.js` (source of truth).
 
-## Schema v1 — database `palette-library`
-| Store | keyPath | Indexes |
-|---|---|---|
-| `photos` | `id` (UUID) | `createdAt` |
-| `palettes` | `id` (UUID) | `photoId` (unique), `createdAt` |
-| `settings` | `key` | — |
-| `history` | autoIncrement | `at` |
+## Schema v1 — database `palette-library` (as built)
+| Store | keyPath | Indexes | Record |
+|---|---|---|---|
+| `photos` | `id` (UUID) | `createdAt`, `name` | `{id, name, createdAt, width, height, original: Blob (JPEG ≤ 2048), result: Blob (PNG), thumb: Blob (JPEG ≤ 320)}` |
+| `palettes` | `id` (UUID) | `photoId` (unique), `createdAt` | `{id, photoId, createdAt, colors, k}` |
+| `settings` | `key` | — | `{key, value}` |
+| `history` | `id` (autoIncrement) | `at` | `{id, at, type: 'save'\|'delete'\|'restore'\|'import', photoId}` (capped at 500) |
 
-Records: see doc 03 §2. Photos store a downscaled JPEG `blob` and a `thumb` Blob.
+`DbError.code`: **S1** quota · **U1** blocked (open or delete) · **U2** versionchange (newer version in another tab) ·
+**VERSION** (`VersionError`) · **UNKNOWN**. `resetAppData({onBlocked})` closes the connection and `deleteDatabase`s (reports U1).
 
 ## Open
 - `indexedDB.open('palette-library', DB_VERSION)`; versions are integers.

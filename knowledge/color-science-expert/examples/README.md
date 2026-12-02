@@ -12,3 +12,13 @@
 cd knowledge/color-science-expert/examples && node --test *.test.mjs
 ```
 Result on 2026-12-02 (Node 22): `# tests 7 # pass 7 # fail 0`.
+
+## Correction after the build (label contrast worst case)
+Example 02's comment and an earlier version of `docs/02` said the worst case for black/white labels is "mid-grey, about
+5.3:1". That is wrong: `#808080` gives 5.32:1. Measured with the formula in `color.mjs`: worst over **all greys** is
+**4.61:1 at grey 117**; Sable's sweep of **all sRGB colours** (step 5, 132,651 colours, `docs/design/visual-spec.md`) found
+**4.58:1 at rgb(75,125,135)**. Black or white still clears 4.5:1 for every swatch, with a thin margin, only when the label is
+drawn directly on the opaque fill (no opacity, blend mode or scrim).
+
+Also (D-004): the app clusters in **true CIELAB floats** (not the 8-bit scaling tested in example 01), merges at
+`mergeDeltaE` 8 and drops clusters under `minShare` 0.01 in `color.js`.

@@ -19,8 +19,11 @@ Source: MDN "Storage quotas and eviction criteria" (summary in `docs/03` §6).
 - After the first successful save: `await navigator.storage.persist()` (silent in Chromium/Safari,
   prompt in Firefox). Store the result in `settings`.
 - Show usage in Settings: `const {usage, quota} = await navigator.storage.estimate()`.
-- Catch `QuotaExceededError` on saves → message "Your library is full. Delete some photos or
-  export your library." Never fail silently.
-- Provide **Export** (JSON with palettes + images, e.g. zip or JSON with data URLs) and
-  **Import**, so clearing site data is recoverable.
+- Catch `QuotaExceededError` on saves (`db.js` maps it to `DbError` **S1**) → the S1 copy: library full, delete some photos
+  or export. Never fail silently.
+- **Test it for real, not with a stub:** Chromium CDP `Storage.overrideQuotaForOrigin` with `quotaSize` in **bytes** (e.g.
+  `50_000`), then write about 20 MB → real `QuotaExceededError` (Tess, `tests/e2e/db.test.mjs`). A quota close to the write
+  size did not stop 3-8 MB writes; make it far smaller. Skip (UNVERIFIED) where a browser ignores the override.
+- Provide **Export** and **Import** (`exportLibrary()` → `palette-library-YYYY-MM-DD.json`, images base64; `importLibrary`
+  merges, D-005), so clearing site data is recoverable. `resetAppData` wipes the database (reset page, D-007).
 - Explain in the UI that the library lives only in this browser on this device.

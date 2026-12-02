@@ -4,7 +4,8 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -15,27 +16,18 @@ export const SAMPLES = path.join(PUBLIC, 'samples');
 
 export function loadPlaywright() { return require('playwright'); }
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png',
-  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json',
-};
-
-/** Serve `root` (default public/) on http://localhost:<random>. Returns { url, close }. */
-export async function startServer(root = PUBLIC) {
-  const server = http.createServer(async (req, res) => {
-    const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    let file = path.normalize(path.join(root, rel));
-    if (!file.startsWith(root)) return res.writeHead(403).end();
-    try {
-      if ((await fs.stat(file)).isDirectory()) file = path.join(file, 'index.html');
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(await fs.readFile(file));
-    } catch { res.writeHead(404).end('not found'); }
-  });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const url = `http://localhost:${server.address().port}/`;
-  return { url, origin: new URL(url).origin, close: () => new Promise((r) => server.close(r)) };
+/** Serve public/ with the production headers from netlify.toml (Kit's scripts/serve-local.mjs).
+ *  Returns { url (trailing slash), origin, close }. `root` only for ad-hoc folders. */
+export async function startServer(root) {
+  const { startServer: serve } = await import(pathToFileURL(path.join(ROOT, 'scripts/serve-local.mjs')).href);
+  const s = await serve({ port: 0, quiet: true, ...(root && root !== PUBLIC ? { root } : {}) });
+  return { url: s.url + '/', origin: s.url, close: s.close };
 }
+
+export const HAS_APP = existsSync(path.join(PUBLIC, 'index.html'));
+export const pageExists = (name) => existsSync(path.join(PUBLIC, name));
+export const AXE_PATH = process.env.AXE_JS
+  || '/tmp/claude-0/-home-user-CVFinal/1e956042-6aaf-5d5f-823d-fdd8b3a630c9/scratchpad/npm-axe/node_modules/axe-core/axe.min.js';
 
 /** Launch Chromium. opts.fakeCamera adds the fake media-stream flags (verified 640x480 frames). */
 export async function launchChromium({ fakeCamera = false } = {}) {
@@ -46,9 +38,10 @@ export async function launchChromium({ fakeCamera = false } = {}) {
 
 /** Record console errors, page errors, failed requests and off-origin requests (privacy promise: must be empty). */
 export function collectDiagnostics(context, origin) {
-  const d = { consoleErrors: [], pageErrors: [], offOrigin: [], failed: [] };
+  const d = { consoleErrors: [], pageErrors: [], offOrigin: [], failed: [], csp: [] };
+  context.addInitScript(() => { addEventListener('securitypolicyviolation', (e) => { (window.__csp ||= []).push(`${e.violatedDirective} ${e.blockedURI}`); }); });
   const watch = (page) => {
-    page.on('console', (m) => { if (m.type() === 'error') d.consoleErrors.push(m.text()); });
+    page.on('console', (m) => { if (m.type() === 'error') d.consoleErrors.push(m.text()); if (/Content Security Policy|violates the following/i.test(m.text())) d.csp.push(m.text()); });
     page.on('pageerror', (e) => d.pageErrors.push(String(e)));
     page.on('requestfailed', (r) => d.failed.push(`${r.url()} ${r.failure()?.errorText}`));
   };
@@ -62,16 +55,41 @@ export function collectDiagnostics(context, origin) {
   return d;
 }
 
-/** Open the app in a fresh isolated context (own IndexedDB) and return everything a test needs. */
-export async function openApp({ fakeCamera = false, contextOptions = {} } = {}) {
+/** Open the app (with ?test hooks) in a fresh isolated context and wait until it is wired. */
+export async function openApp({ fakeCamera = false, contextOptions = {}, path: p = '' } = {}) {
   const server = await startServer();
   const browser = await launchChromium({ fakeCamera });
   const context = await browser.newContext({ permissions: fakeCamera ? ['camera'] : [], ...contextOptions });
   const diagnostics = collectDiagnostics(context, server.origin);
+  await withAxe(context);
   const page = await context.newPage();
-  await page.goto(server.url);
+  await page.goto(server.url + p + (p.includes('?') ? '&test' : '?test'));
+  await page.waitForFunction(() => window.__appReady === true, null, { timeout: 30000 });
   return { server, browser, context, page, diagnostics, close: async () => { await browser.close(); await server.close(); } };
 }
+
+/** Make axe-core available on every page of the context (init scripts are not subject to the page CSP). */
+export async function withAxe(context) { if (existsSync(AXE_PATH)) await context.addInitScript({ path: AXE_PATH }); }
+
+/** axe-core scan of the current page state. Returns serious/critical violations (id + first targets). */
+export async function axeSeriousViolations(page) {
+  // axe is injected with context.addInitScript (see withAxe): addScriptTag would be blocked by the page CSP.
+  if (!(await page.evaluate(() => !!window.axe))) throw new Error('axe not loaded: call withAxe(context) before navigating');
+  const res = await page.evaluate(() => window.axe.run(document, { resultTypes: ['violations'] }));
+  return res.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => ({ id: v.id, impact: v.impact, targets: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
+}
+
+/** Read a hex colour out of a swatch's accessible name or text. */
+export async function swatchHex(locator) {
+  const s = (await locator.getAttribute('aria-label')) || (await locator.innerText());
+  return /#[0-9a-f]{6}/i.exec(s)?.[0].toLowerCase() ?? null;
+}
+export const rgbDistance = (hexA, hexB) => {
+  const v = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [a, b] = [v(hexA), v(hexB)];
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+};
 
 /** Wait for a state, never a timeout: engine status text from the copy deck (C5). */
 export const READY_TEXT = /ready/i;

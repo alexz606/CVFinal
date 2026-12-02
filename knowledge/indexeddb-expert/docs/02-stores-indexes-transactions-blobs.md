@@ -52,3 +52,14 @@ files/blobs." Values are stored with the structured clone algorithm, which suppo
 
 ## Same-origin
 "IndexedDB uses the same-origin principle". Each Netlify deploy-preview URL is a different origin with its own empty library.
+
+## As built in this app (`public/js/db.js`, Quinn; contract C4)
+- Stores: `photos` {id, name, createdAt, width, height, **original, result, thumb: Blobs**} with indexes `createdAt`, `name`;
+  `palettes` {id, photoId (unique index), createdAt, colors, k}; `settings` {key, value}; `history` {id autoIncrement, at,
+  type 'save'|'delete'|'restore'|'import', photoId} capped at 500.
+- API: `openDb`, `closeDb`, `savePhotoWithPalette`, `listEntries` (no big Blobs), `getEntry`, `deleteEntry`, **`restoreEntry`**
+  (Undo: same ids and Blobs back in one transaction), `getSetting`/`setSetting`, `estimateStorage`, `requestPersist`,
+  `exportLibrary`/`importLibrary` (one JSON file, images base64; import merges), **`resetAppData`** (close + `deleteDatabase`).
+- Errors: `DbError.code` **S1** quota | **U1** blocked | **U2** versionchange | **VERSION** | **UNKNOWN**; `toDbError` keeps the
+  DOM error in `cause`. The two facts above (`event.target.error` in `onerror`; `InvalidStateError` after auto-commit) are
+  both applied in its `run()` helper.

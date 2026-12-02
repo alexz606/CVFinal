@@ -23,9 +23,14 @@
 |---|---|
 | black / white | 21.0:1 |
 | #777777 / white | 4.48:1 (fails AA) |
-| best of black/white text on #808080 | ≈ 5.3:1 |
-Black-or-white label text always reaches ≥ 4.5:1 on any opaque swatch, because the worst case (mid-gray) still clears
-it. Verified on six representative swatches.
+| best of black/white text on #808080 | 5.32:1 (not the worst case) |
+| **worst case over all greys** (full sweep of 0..255) | **4.61:1 at grey 117** (`#757575`) |
+| **worst case over all sRGB colours** (Sable, step 5, 132,651 colours) | **4.58:1 at rgb(75,125,135)** |
+Black-or-white label text always reaches ≥ 4.5:1 on any opaque swatch, but with a thin margin: the worst case is **4.58:1
+at rgb(75,125,135)** (Sable, `docs/design/visual-spec.md`; re-checked here: grey sweep minimum 4.61:1 at grey 117, so the
+greys are not the worst colours). An earlier draft of this note said "≈ 5.3 worst case mid-grey": that was only the value at
+`#808080`. The guarantee holds only if the label is drawn directly on the fill: no opacity, blend mode or gradient scrim.
+Verified on six representative swatches in example 02; the sweeps are above (re-run with the formula in `color.mjs`).
 
 ## Applies to this app
 - Swatch labels: `bestLabelColor(rgb)` picks black or white.

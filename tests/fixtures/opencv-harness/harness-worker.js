@@ -38,10 +38,32 @@ async function loadSample(url) {
   ctx.drawImage(bmp, 0, 0); bmp.close();
   return ctx.getImageData(0, 0, oc.width, oc.height);
 }
+const DYNAMICTOP_PTR = 1759536;   // sbrk top pointer in THIS opencv.js build (from Arlo's leak-worker.js)
 const fmt = (p) => p.palette.map((s) => `${s.hex} ${(s.share * 100).toFixed(1)}%`).join(', ');
 const ms = (v) => v.toFixed(1);
 
-(async () => {
+const bigCase = new URL(location.href).searchParams.get('case');
+if (bigCase) (async () => {
+  const [maxSide, k] = bigCase.split(',').map(Number);
+  const cv = await cvReady(self.cv);
+  const brk = () => cv.HEAP32[DYNAMICTOP_PTR >> 2];
+  const W = 4096, d = new Uint8ClampedArray(W * W * 4);   // 4096² noisy 3-band image (JS memory, not the heap)
+  let s = 7; const rnd = () => ((s = (s * 1103515245 + 12345) >>> 0) / 4294967296);
+  const truth = [[230, 57, 70], [29, 53, 87], [241, 250, 238]];
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const c = truth[x < 2048 ? 0 : x < 3413 ? 1 : 2], o = (y * W + x) * 4, n = (rnd() - 0.5) * 40;
+    d[o] = c[0] + n; d[o + 1] = c[1] + n; d[o + 2] = c[2] + n; d[o + 3] = 255;
+  }
+  const img = new ImageData(d, W, W);
+  const brk0 = brk();
+  const t = performance.now();
+  const r = extractPalette(cv, img, { k, maxSide, resultMaxSide: 2048 });
+  const msTotal = performance.now() - t;
+  postMessage({ ok: r.palette.length >= 3 && r.quantized.width === 2048, row: { maxSide, k, ms: msTotal, kmeans: r.timings.kmeans,
+    quantize: r.timings.quantize, samples: r.stats.samples, stride: r.stats.sampleStride, kUsed: r.stats.k,
+    brk0: brk0 / 2 ** 20, brk: brk() / 2 ** 20, heap: cv.HEAP8.length / 2 ** 20, top: fmt(r).split(', ').slice(0, 3).join(', ') } });
+})().catch((e) => postMessage({ ok: false, row: { error: String(e && e.stack || e) } }));
+else (async () => {
   const log = []; let ok = true;
   const check = (cond, msg) => { log.push((cond ? 'PASS ' : 'FAIL ') + msg); if (!cond) ok = false; };
   const tReady = performance.now();
@@ -153,6 +175,38 @@ const ms = (v) => v.toFixed(1);
   log.push(`T8 control (leaks 1 MB/run): before ${JSON.stringify(bad.before)} after ${JSON.stringify(bad.after)}`);
   check(!bad.same, 'T8 negative control: the heap check detects a deliberate leak');
   leaked.forEach((m) => m.delete());
+
+  // ---- T10 sample cap (P1): maxSide 1024 → ≤ 65,536 samples, fixed stride, palette still right -----
+  {
+    const r = extractPalette(cv, bandsImage(1024, 768, truth), { k: 3, maxSide: 1024, resultMaxSide: 1024 });
+    log.push(`T10 1024x768 maxSide 1024: samples ${r.stats.samples} of ${r.stats.opaquePixels} (stride ${r.stats.sampleStride}), ${fmt(r)}, kmeans ${ms(r.timings.kmeans)} ms`);
+    const good = truth.every(([R, G, B, share], i) => dE(srgbToLab([R, G, B]), srgbToLab(r.palette[i].rgb)) < 3 && Math.abs(r.palette[i].share - share) <= 0.02);
+    check(r.stats.samples <= 65536 && r.stats.sampleStride === 12 && good, 'T10 samples capped at 65,536 with stride 12; colours ΔE<3, shares ±2 %');
+    const r2 = extractPalette(cv, bandsImage(1024, 768, truth), { k: 3, maxSide: 1024, resultMaxSide: 1024 });
+    check(fmt(r2) === fmt(r), 'T10 capped sampling is deterministic');
+  }
+  // ---- T11 option validation (P3, P5) and k clamp (P1), no leak on the throw paths --------------------
+  {
+    const p0 = probe();
+    const throwsType = (fn) => { try { fn(); return 'none'; } catch (e) { return e.constructor.name; } };
+    const img4 = bandsImage(4, 4, truth);
+    const bad = [
+      ['data length mismatch', () => extractPalette(cv, { width: 10, height: 10, data: new Uint8ClampedArray(12) }, {}), 'TypeError'],
+      ['non-integer width', () => extractPalette(cv, { width: 2.5, height: 2, data: new Uint8ClampedArray(20) }, {}), 'TypeError'],
+      ['maxSide NaN', () => extractPalette(cv, img4, { maxSide: NaN }), 'RangeError'],
+      ['maxSide 0', () => extractPalette(cv, img4, { maxSide: 0 }), 'RangeError'],
+      ['maxSide 5000', () => extractPalette(cv, img4, { maxSide: 5000 }), 'RangeError'],
+      ['resultMaxSide "512"', () => extractPalette(cv, img4, { resultMaxSide: '512' }), 'RangeError'],
+      ['k 0', () => extractPalette(cv, img4, { k: 0 }), 'RangeError'],
+      ['k NaN', () => extractPalette(cv, img4, { k: NaN }), 'RangeError'],
+    ];
+    for (const [name, fn, want] of bad) { const got = throwsType(fn); check(got === want, `T11 ${name} → ${got}`); }
+    const g = new Uint8ClampedArray(64 * 64 * 4);
+    for (let i = 0; i < 64 * 64; i++) g.set([i % 256, (i * 7) % 256, (i * 13) % 256, 255], i * 4);
+    const r = extractPalette(cv, new ImageData(g, 64, 64), { k: 40 });
+    check(r.stats.k === 16 && r.stats.kRequested === 40 && r.palette.length <= 16, `T11 k=40 clamped to ${r.stats.k}`);
+    check(probe() === p0, 'T11 heap allocator position unchanged after all throw paths');
+  }
 
   // ---- T9 not-ready cv is rejected clearly ------------------------------------------------------------
   { let msg = ''; try { extractPalette({}, bandsImage(4, 4, truth), {}); } catch (e) { msg = e.message; } check(/not ready/.test(msg), 'T9 unresolved cv rejected'); }

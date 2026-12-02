@@ -147,56 +147,78 @@ timeout (e.g. 30 s) with a retry button — see `05-troubleshooting.md`.
 
 ## 5. Reference pipeline (worker side)
 
-> Written from the documented API; **not executed in this research environment** (running the
-> downloaded library was not permitted here). Verify in the browser first.
+> **Updated after the build (D-004, Iris's review `docs/design/palette-review-iris.md`).** This is the shape of
+> `public/js/vision/palette.js`, which was run against the real opencv.js 4.13.0 in Chromium (Remy T1; Iris's palette
+> review on two photos plus five fixtures). Read the file for the full version (it also builds the quantized result image).
 
 ```js
-// imageData: ImageData already downscaled (e.g. via createImageBitmap resize + OffscreenCanvas)
-function extractPalette(cv, imageData, K = 6) {
+// imageData: ImageData already decoded at <= 2x the clustering size (worker.js clamps; D-008)
+function extractPalette(cv, imageData, { k = 6, maxSide = 256, seed = 0x5eed } = {}) {
   const mats = [];
   const track = m => (mats.push(m), m);
   try {
     const src = track(cv.matFromImageData(imageData));              // CV_8UC4 RGBA
+    // (palette.js first resizes with INTER_AREA to maxSide; omitted here)
     const rgb = track(new cv.Mat()); cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
     cv.GaussianBlur(rgb, rgb, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT);
-    const lab = track(new cv.Mat()); cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab); // perceptual space
+    // TRUE CIELAB floats (L 0-100): convert a CV_32FC3 image scaled to 0..1, NOT the 8-bit CV_8UC3 path
+    const rgbF = track(new cv.Mat()); rgb.convertTo(rgbF, cv.CV_32F, 1 / 255, 0);
+    const lab = track(new cv.Mat()); cv.cvtColor(rgbF, lab, cv.COLOR_RGB2Lab);
 
-    // Build N x 3 float samples, skipping transparent pixels (PNG uploads)
-    const n = lab.rows * lab.cols, alpha = src.data, labData = lab.data;
-    let count = 0; for (let i = 0; i < n; i++) if (alpha[i * 4 + 3] > 127) count++;
+    // N x 3 CV_32F samples, skipping transparent pixels; count distinct colours (only up to k) to cap K
+    const n = lab.rows * lab.cols, a = src.data, c8 = rgb.data, distinct = new Set();
+    let count = 0;
+    for (let i = 0; i < n; i++) if (a[i * 4 + 3] >= 128) {
+      count++; if (distinct.size <= k) distinct.add((c8[i * 3] << 16) | (c8[i * 3 + 1] << 8) | c8[i * 3 + 2]);
+    }
+    const K = Math.min(k, distinct.size);                           // K never exceeds the distinct colours
     const samples = track(new cv.Mat(count, 3, cv.CV_32F));
-    const f = samples.data32F;                     // take the view AFTER all allocations
-    for (let i = 0, j = 0; i < n; i++) if (alpha[i * 4 + 3] > 127) {
-      f[j++] = labData[i * 3]; f[j++] = labData[i * 3 + 1]; f[j++] = labData[i * 3 + 2];
+    const labels = track(new cv.Mat()), centers = track(new cv.Mat());
+    const f = samples.data32F, L = lab.data32F;                     // views AFTER all allocations
+    for (let i = 0, j = 0; i < n; i++) if (a[i * 4 + 3] >= 128) {
+      f[j++] = L[i * 3]; f[j++] = L[i * 3 + 1]; f[j++] = L[i * 3 + 2];
     }
 
-    const labels = track(new cv.Mat()), centers = track(new cv.Mat());
     const criteria = new cv.TermCriteria(cv.TERM_CRITERIA_EPS + cv.TERM_CRITERIA_MAX_ITER, 20, 1.0);
+    cv.setRNGSeed(seed);                                            // fixed default seed 0x5eed: same photo, same palette
     cv.kmeans(samples, K, labels, criteria, 3, cv.KMEANS_PP_CENTERS, centers);
 
     const counts = new Array(K).fill(0);
-    for (const l of labels.data32S) counts[l]++;
+    for (let i = 0; i < count; i++) counts[labels.data32S[i]]++;
 
-    // Lab centers -> RGB via a 1xK CV_8UC3 image
-    const c = centers.data32F, labRow = track(new cv.Mat(1, K, cv.CV_8UC3));
-    for (let k = 0; k < K * 3; k++) labRow.data[k] = Math.max(0, Math.min(255, Math.round(c[k])));
-    const rgbRow = track(new cv.Mat()); cv.cvtColor(labRow, rgbRow, cv.COLOR_Lab2RGB);
-
-    return Array.from({ length: K }, (_, k) => {
-      const [r, g, b] = rgbRow.data.slice(k * 3, k * 3 + 3);
-      const hex = '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
-      return { hex, rgb: [r, g, b], share: counts[k] / count };
-    }).sort((a, b) => b.share - a.share);
+    // Lab centers -> RGB through a 1xK CV_32FC3 (floats, no 8-bit rounding of Lab)
+    const labRow = track(new cv.Mat(1, K, cv.CV_32FC3)), rgbRow = track(new cv.Mat());
+    labRow.data32F.set(centers.data32F.subarray(0, K * 3));
+    cv.cvtColor(labRow, rgbRow, cv.COLOR_Lab2RGB);
+    const out = [];
+    for (let c = 0; c < K; c++) if (counts[c] > 0) {                // skip empty clusters
+      const [r, g, b] = [0, 1, 2].map(j => Math.max(0, Math.min(255, Math.round(rgbRow.data32F[c * 3 + j] * 255))));
+      out.push({ hex: '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join(''), rgb: [r, g, b],
+                 lab: Array.from(centers.data32F.subarray(c * 3, c * 3 + 3)), share: counts[c] / count });
+    }
+    return out.sort((x, y) => y.share - x.share);
   } finally {
     mats.forEach(m => m.delete());                 // ALWAYS free wasm memory
   }
 }
 ```
 
+Finishing (main thread, `public/js/color/color.js`, `finalizePalette`): near-duplicates are merged at
+**ΔE76 < `mergeDeltaE` = 8** (share-weighted Lab mean, shares summed) and entries under **`minShare` = 0.01** are dropped
+into the nearest kept colour (sum stays 1; the largest entry is never dropped). Why: the 5x5 blur mixes colours across hard
+edges and makes 0.2-0.8 % junk clusters, about ΔE 20+ from any real colour, so merging alone cannot remove them. On real photos
+k-means keeps centers >= 15 apart, so the merge at 8 is only a safety net (Iris: fruits, baboon, five fixtures: 3 / 2 / 4 /
+1 / 1 swatches on the fixtures, exactly the known colours). The UI shows the finished palette length, never K.
+
 Notes:
-- 8-bit Lab in OpenCV is scaled (L·255/100, a+128, b+128); the round trip through `CV_8UC3`
-  above keeps that scaling consistent. Clustering directly in RGB also works; Lab tends to give
-  more perceptually distinct swatches.
+- **Cluster in true CIELAB floats, not 8-bit Lab** (D-004 R3). The first draft of this doc clustered 8-bit Lab
+  (L·255/100, a+128, b+128) and rounded centers to `CV_8UC3`; that stretches L by 2.55x relative to a/b and rounds the
+  centers. Feed `cvtColor` a `CV_32FC3` image in 0..1 and you get L 0-100, a/b about -127..127; ΔE then means the same
+  thing in the pipeline and in `color.js`. Iris confirmed fixture colours come back within ΔE < 0.5 and grey has chroma 0.
+- **Fixed seed `0x5eed`** (`cv.setRNGSeed`, D-004 R1): the same photo gives the same palette (repeatable tests and UX).
+  Pass `seed: null` to skip reseeding.
+- **K is capped at the number of distinct colours** (D-004): k-means with more centers than distinct points returns
+  duplicate centers.
 - `cv.Size`, `cv.Point`, `cv.Scalar`, `cv.TermCriteria` are plain value objects; **`cv.Mat` and
   `cv.MatVector` (and every Mat obtained from `MatVector.get(i)`) must be `.delete()`d.**
 - Typed views like `mat.data`, `mat.data32F` point into the wasm heap; if the heap grows (a new

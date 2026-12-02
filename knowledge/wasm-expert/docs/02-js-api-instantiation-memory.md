@@ -44,3 +44,8 @@ A **split** build (`--disable_single_file`) fetches `opencv_js.wasm`, and the ho
 "To use shared memory your document must be in a secure context and cross-origin isolated", meaning
 `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`. Check with
 `self.crossOriginIsolated`. (MDN SharedArrayBuffer.) Not needed for the official single-threaded opencv.js.
+
+## Measured on opencv.js 4.13.0 (Arlo; D-008)
+Heap 134,217,728 bytes (128 MiB) at start, `ALLOW_MEMORY_GROWTH`, 1 GiB maximum, never shrinks. A single allocation that
+needs growth **past** 1 GiB crashes the tab (no catchable error); allocations that fail below the cap throw a bare number
+(C++) or `RangeError` (JS). See `03-web-workers.md` for the size clamps and the 512 MiB recycle rule.

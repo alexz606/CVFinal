@@ -39,3 +39,10 @@ GOOD pattern -> committed, store has 3 records (a from the first tx, b, c)
 - First run of example 01 failed: inside `tx.onerror`, `tx.error` was `null`. Use `event.target.error`.
 - Example 03 originally expected `TransactionInactiveError`. Chromium actually threw `InvalidStateError` because the
   transaction had already committed. Code should treat both as "the write was lost".
+
+## After the build (Quinn's real `db.js`, Tess's tests)
+These three examples are the minimal patterns; the app's module is `public/js/db.js` (schema: `photos` with
+`original`/`result`/`thumb` Blobs and a `name` index, `palettes`, `settings`, `history {id, at, type, photoId}`; `DbError`
+codes S1/U1/U2/VERSION/UNKNOWN; `restoreEntry`, `resetAppData`, `exportLibrary`/`importLibrary`). Both lessons above hold there
+(`event.target.error`; `InvalidStateError`). Real quota failure: CDP `Storage.overrideQuotaForOrigin` with `quotaSize` in
+**bytes** (50_000) plus a 20 MB write gives a real `QuotaExceededError` (Tess, `tests/e2e/db.test.mjs`).
