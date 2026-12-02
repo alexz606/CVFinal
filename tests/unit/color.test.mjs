@@ -144,3 +144,18 @@ test('drop tiny edge clusters (< 1 %): share goes to the nearest kept color, sum
   assert.equal(finalizePalette(raw, { minShare: 0 }).length, 5);
   assert.equal(finalizePalette([{ rgb: [1, 2, 3], share: 0.005 }]).length, 1); // never empties the palette
 });
+
+test('sharePercents always sums to 100 (fruits shares round to 99 naively)', async () => {
+  const { sharePercents } = await import('../../public/js/color/color.js');
+  const fruits = [0.293, 0.219, 0.153, 0.131, 0.121, 0.083].map((share) => ({ share }));
+  assert.equal(fruits.reduce((a, p) => a + Math.round(p.share * 100), 0), 99);
+  const pct = sharePercents(fruits);
+  assert.equal(pct.reduce((a, b) => a + b, 0), 100);
+  assert.deepEqual(pct, [29, 22, 15, 13, 12, 9]);
+  assert.deepEqual(sharePercents([{ share: 1 }]), [100]);
+  assert.deepEqual(sharePercents([]), []);
+  for (let n = 1; n <= 10; n++) {
+    const p = sharePercents(Array.from({ length: n }, () => ({ share: 1 / n })));
+    assert.equal(p.reduce((a, b) => a + b, 0), 100);
+  }
+});

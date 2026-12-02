@@ -178,3 +178,14 @@ export function orderPalette(palette, mode = 'share') {
   }
   throw new RangeError(`Unknown order: ${mode}`);
 }
+
+// Whole-number percentages that always add up to 100 (largest-remainder method), in the palette's order.
+// Plain Math.round(share*100) gives 99 for fruits (29+22+15+13+12+8) and for fruits K=10.
+export function sharePercents(palette) {
+  const total = palette.reduce((s, p) => s + p.share, 0) || 1;
+  const exact = palette.map((p) => (p.share / total) * 100);
+  const pct = exact.map(Math.floor);
+  let left = 100 - pct.reduce((a, b) => a + b, 0);
+  exact.map((v, i) => [v - pct[i], i]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).slice(0, left).forEach(([, i]) => { pct[i]++; });
+  return palette.length ? pct : [];
+}

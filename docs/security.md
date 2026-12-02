@@ -96,3 +96,41 @@ after `ready`, so they cannot interleave.
 
 Not an issue: `seed`/`blur` are not clamped in the worker; palette.js owns validating them (Remy). Worker CSP
 `connect-src 'self' data:` stays as in section 2.
+
+## 6. Review of the running app (Vera, Batch 4)
+
+Verdict: privacy promise holds in the running app. No Critical or High findings. Two Medium/Low hardening items
+for import (F8, F9) and some UNVERIFIED items that only a real Netlify deploy can settle.
+
+Method: `node scripts/serve-local.mjs --port 8092` (applies netlify.toml), then
+`node tests/fixtures/csp-probe/review-app.mjs http://127.0.0.1:8092` (Playwright Chromium with the fake camera, raw
+HTTP header reads, `securitypolicyviolation` listeners plus context-wide console capture including the worker).
+Result: **38 of 38 checks pass**. Re-run it after any change to headers, HTML or UI code.
+
+| Area | Result | Evidence |
+|---|---|---|
+| Headers, all 29 served files + 3 extensionless paths | pass | Every page (`/`, `/index.html`, `/how-it-works(.html)`, `/resources(.html)`, `/reset(.html)`) has exactly one CSP, with no `'unsafe-eval'` and `frame-ancestors 'none'`. `/worker.js` has exactly one CSP with `'wasm-unsafe-eval' 'unsafe-eval'` and `connect-src 'self' data:`. No other file carries a CSP. Every file has exactly one each of `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(self), microphone=(), geolocation=()`. Duplicates were looked for in the raw headers, not in Playwright's merged view. |
+| CSP violations | pass | 0 in `securitypolicyviolation` events and 0 CSP lines in the console (page and worker) across: load, upload, camera, settings, export, import, delete/undo, entry dialog, How it works, Resources, reset.html, boot failure. Console errors in the whole run: 0. |
+| Network | pass | 0 requests to another origin during the whole run. During extraction and saving (upload and camera capture) there were **zero requests of any kind** (worker and opencv.js were already loaded). The Resources page does not prefetch its external links. |
+| Static HTML | pass | No inline `<script>`, `<style>`, `style=""` or `on*=` attributes in any page; no `eval`, `new Function`, `document.write`, `innerHTML`, `insertAdjacentHTML`, `srcdoc` in `public/js` (app code; opencv.js is vendor). |
+| XSS | pass | A photo named `<img src=x onerror=alert(1)>.jpg` shows as literal text in the card and the entry dialog; no element, no alert. An import file with `<img onerror>`, `<script>` and `<b onmouseover>` in photo name, color names and hex shows as text; entry dialog and swatches inert; 0 dialogs. |
+| F3 (errors by code only) | pass | The tray and E1 "Details" text is built only from `Code: Ex. Time: ... App: ...`; app code never reads `error.message`/`.stack` into the UI or console. Vision client rejects bad input with code `E_PIPELINE` and the UI maps codes to copy. |
+| Camera hygiene | pass | `getUserMedia` called with `audio:false`; after Cancel, Escape, capture, tab hidden and "Choose a photo instead" every track is `ended`. Leaving the page while live is handled by `pagehide` (not separately measured: the old document's streams die with it). |
+| Export content | pass | Keys only: `format, version, exportedAt, photos[id,name,createdAt,width,height,original,result,thumb], palettes[id,photoId,createdAt,k,colors], settings[engineSeen, persistGranted]`; no URLs, no device or user identifiers. |
+| Import validation | partial | Rejected with a friendly error: not JSON, wrong `format`, `photos` not an array, photo without blobs, photo as a string. See F8, F9 for what is accepted. |
+| Resources links | pass | 42 external links, all `https://`, all `rel="noopener noreferrer"`, none use `target`. With `Referrer-Policy: no-referrer` no URL leaks. |
+| reset.html | pass | Works under the page CSP (no `app.js`): shows export button when data exists, reset completes ("App data reset"). |
+| boot-guard | pass | With `app.js` replaced by a script that throws, the static boot-failure line appears and links to `reset.html`, with no inline code. |
+
+Findings
+
+| # | Severity | Owner | Finding | Fix |
+|---|---|---|---|---|
+| F8 | Medium | Quinn (`db.js` `importLibrary`, line 313-341) | Import checks only `format`, `version` and that `photos`/`palettes` are arrays. Everything else is spread straight into the store (`...p`), so extra or wrongly typed fields persist (for example `name` as an object, `id` as a number, 500 MB of base64). A malicious or corrupt backup cannot run code (all rendering uses `textContent`, verified) but can bloat storage or break rendering of that entry. There is no file size cap. | Reject files over a cap (for example 512 MB) before `blob.text()`. Per photo: copy only known fields, require `id` string (max 100 chars), `name` string (truncate to 200), `createdAt/width/height` finite numbers, blobs with an `image/*` MIME. Per palette: `id`, `photoId` strings; `colors` array of at most 32 items with `hex` matching `^#[0-9a-f]{6}$`. Check each `photoId` refers to an imported or existing photo. Cap photo count (for example 5000). |
+| F9 | Low | Quinn | Import writes `settings` rows of any key and any value (accepted `{key:'k', value:'<x>'}` and `{key:'colorFormat', value:{a:1}}`). The app stayed healthy (k clamps to 6, no banner), so it is not exploitable today. | Whitelist keys (`k`, `colorFormat`, `cameraPrimed`, `persistGranted`, `engineSeen`) and validate types before `put`; skip the rest. |
+| F10 | Info | Kit | Local server serves `/how-it-works`, `/resources`, `/reset` and trailing-slash forms; on Netlify these are "pretty URLs" and the explicit rules in netlify.toml cover them, but the real behavior is UNVERIFIED. A path with no CSP rule that still serves an HTML page would be unprotected (for example Netlify's default 404 page, and `/index` style aliases). | After the first deploy run: `for p in / /index.html /how-it-works /resources /reset /worker.js /does-not-exist; do curl -sI https://SITE$p \| grep -i -E 'content-security|x-content|referrer|permissions'; done`. Expect exactly one CSP on every HTML response and exactly one worker CSP on `/worker.js`. Consider adding a `public/404.html` covered by a page CSP rule (add it to netlify.toml and `validate-netlify.py`). |
+| F11 | Info | Milo | Resources page links to the project's GitHub repository (about 40 links). They are plain, referrer-free links, so no user data leaks. Keep copy honest: "opens another site". | None required. |
+
+UNVERIFIED (needs a real browser or a real deploy): Firefox and Safari worker CSP and camera behavior; how Netlify
+merges the `/*` header rule with the explicit-path CSP rules (F10 command settles it); iOS Safari `getUserMedia`
+under `Permissions-Policy: camera=(self)`.
