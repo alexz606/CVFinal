@@ -40,6 +40,12 @@ session spawns the experts** from them (no `model` parameter) and **returns each
 decisions and the decision log stay with the orchestrator; the main session only relays. Say in the plan that you are working
 this way.
 
+## Cross-expert review is mandatory (evidence: every review round in this build)
+Peer review found real defects every round: k-means cost unbounded (`docs/design/review-arlo-palette.md`), edge clusters
+(`palette-review-iris.md`), a timing race in a test (`docs/security.md` §5 F1), focus obscured in dialogs (Noor's reviews). Rule: **no
+work is accepted until a second owner reviewed it** (pipeline: wasm + color; worker: security + a11y; UI: a11y + UX; db: QA), with
+measured evidence, and findings go back to the owner as a short table (severity, line, fix).
+
 ## Phase gates (from the roster)
 0 Team setup (meta) → 1 Design (Wren leads) → 2 Build → 3 Test (QA leads) → 4 Deploy
 (Netlify engineer leads) → 5 Retro (meta). Do not start a phase until the previous gate's exit

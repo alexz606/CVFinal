@@ -40,5 +40,12 @@ Reference implementation: `public/js/vision/palette.js` (run in Chromium against
   0.2-0.8 % edge clusters made by the blur (merging cannot remove them: ΔE 20+ from any real colour). Iris measured: 3 / 2 / 4 / 1 / 1
   swatches on the five fixtures, all swatches kept on both photos at K=6 and K=10.
 
+## Cost caps (D-009 C1c; Remy P1, `docs/design/review-arlo-palette.md`)
+- k-means cost is samples × attempts × iterations × K. **Cap the samples at 65,536** (fixed stride over opaque pixels, so the
+  seed stays meaningful); `maxSide` ≤ 512 (default 256), `k` ≤ 16 (UI offers 3-10). Without the cap, `maxSide` 1024 with K=32
+  ran past the 20 s watchdog.
+- Rule: never let one allocation or one job size depend on user input unclamped; a single allocation that grows the Wasm heap past
+  1 GiB crashes the tab with no catchable error (see `mat-memory-discipline`).
+
 ## Always
 Free every Mat in `finally` (see `mat-memory-discipline`).

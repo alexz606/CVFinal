@@ -38,7 +38,7 @@ async function setK(k) {
 }
 async function setFormat(f) {
   await page.click('[data-testid=settings-open]');
-  await page.click(`label[for=fmt-${f}]`);
+  await page.locator(`#fmt-${f}`).check({ force: true });
   await page.keyboard.press('Escape');
 }
 async function readSwatches() {
@@ -51,7 +51,8 @@ async function readSwatches() {
 async function runImage({ label, upload, sample, k }) {
   await page.evaluate(() => { document.querySelector('[data-testid=result]').hidden = true; });
   if (upload) await page.setInputFiles('[data-testid=add-upload]', upload);
-  else await page.click(`[data-testid=${sample}]`);
+  else if (await page.locator(`[data-testid=${sample}]`).isVisible()) await page.click(`[data-testid=${sample}]`);
+  else await page.setInputFiles('[data-testid=add-upload]', `public/samples/${label}`);
   await page.waitForSelector('[data-testid=swatch]', { timeout: 40000 });
   await page.waitForTimeout(900);
   const title = await page.textContent('#result-title');
@@ -87,7 +88,7 @@ async function runImage({ label, upload, sample, k }) {
   for (let i = 0; i < items.length; i++) {
     await items[i].scrollIntoViewIfNeeded();
     const png = await items[i].screenshot({ animations: 'disabled' });
-    const bg = await pixel(png, 6, 6);
+    const bb = await items[i].boundingBox(); const bg = await pixel(png, Math.round(bb.width / 2), 16); // away from the rounded corners
     const ink = sw[i].color.match(/\d+/g).slice(0, 3).map(Number);
     const wantInk = saved.colors[i].textColor === '#000000' ? [0, 0, 0] : [255, 255, 255];
     if (ink.join() !== wantInk.join()) bad(id, `swatch ${i} label colour rgb(${ink}) != textColor ${saved.colors[i].textColor}`);

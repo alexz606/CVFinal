@@ -35,3 +35,13 @@ violations in Console.
 opencv.js is 10.96 MB, just above the forum-recommended 10 MB per file. If a deploy warns or
 fails, escalate to the orchestrator: options are a trimmed custom build or split `.wasm`
 (`docs/04` §3).
+
+## Rules from the build (D-003; evidence `docs/security.md`, `tests/fixtures/csp-probe`, root `netlify.toml`)
+- The opencv.js worker needs `'wasm-unsafe-eval'` **and** `'unsafe-eval'` and `connect-src 'self' data:`; the page needs neither.
+- Page CSP only on explicit HTML paths; worker CSP only on `/worker.js`; never a CSP on `/*`.
+- No inline `<script>`, `<style>` or `style=""`: **JS may set only CSS custom properties** with `el.style.setProperty('--x', v)`
+  (verified allowed under `style-src 'self'`); all other styling lives in `styles/*.css`.
+- **The project linter is authoritative:** run `python3 scripts/validate-netlify.py`. The example linter in
+  `knowledge/netlify-deploy-engineer/examples/01-netlify-toml/` was written first and lagged the decisions (it allowed the CSP on
+  `/*`); it was fixed after the build, but when they disagree, the project linter and the decisions win.
+- Every new public HTML page must be added to the page-CSP path list in `netlify.toml` (the linter fails otherwise).

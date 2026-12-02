@@ -52,7 +52,7 @@ Not from MDN: these come from running the real file in Chromium (`tests/fixtures
 - **One allocation past 1 GiB kills the tab.** An allocation that needs the Wasm heap to grow past its 1 GiB maximum
   (measured: one 16500×16500 RGBA Mat on a fresh heap) crashes the whole renderer process with no catchable error:
   this runtime's heap-resize hook reports success after capping growth at 1 GiB. Prevention (D-008 A1): clamp sizes
-  before OpenCV sees them (`maxSide` ≤ 1024 in D-008 A1, tightened to 512 with `k` ≤ 16 in `public/worker.js` after Arlo's palette review; `resultMaxSide` ≤ 2048; decode ≤ 4096 px long side) and **recycle the
+  before OpenCV sees them (D-009 C1c, code authoritative: `maxSide` ≤ 512 (default 256), `resultMaxSide` ≤ 2048, `k` ≤ 16, decode ≤ 4096 px long side, ≤ 65,536 k-means samples with a fixed stride) and **recycle the
   worker above 512 MiB heap** (`cv.HEAP8.length`, exposed; 128 MiB at start).
 - **Failures below the cap are catchable but odd.** A failed C++ allocation throws a **bare number** (an exception
   pointer; this build has no `cv.exceptionFromPtr`); a failed JS-side allocation throws `RangeError` ("Out of memory at

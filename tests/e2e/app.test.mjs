@@ -115,8 +115,9 @@ T('E1: opencv.js 404 -> engine error banner with Try again; unblock + Try again 
     assert.match(await banner.innerText(), /couldn.t start the color engine/i);
     await context.unroute('**/vendor/opencv/**');
     await banner.getByRole('button', { name: /try again/i }).click();
-    await page.waitForFunction(() => /ready/i.test(document.querySelector('[data-testid=engine-status]')?.textContent || ''), null, { timeout: 30000 });
-    assert.equal(await banner.count() === 0 || !(await banner.isVisible()), true);
+    await page.waitForFunction(() => document.querySelector('[data-testid=engine-status]')?.dataset.state === 'ready', null, { timeout: 30000 });
+    await page.waitForFunction(() => !document.querySelector('[data-testid=banner-error]:not([hidden])'), null, { timeout: 5000 }).catch(() => {});
+    assert.equal(await tid(page, 'banner-error').count(), 0, 'E1 banner cleared after retry');
   } finally { await browser.close(); await server.close(); }
 });
 
@@ -156,8 +157,13 @@ T('no inline script anywhere (CSP report empty on all pages)', async () => withA
 }));
 
 T('fake camera: Take photo -> capture -> palette', async () => withApp({ fakeCamera: true }, async ({ page }) => {
-  await page.getByRole('button', { name: /take photo/i }).click();
-  await page.getByRole('button', { name: /take photo|capture|use photo|shutter/i }).last().click();
+  await page.locator('#camera-btn').click();
+  const cont = page.getByRole('button', { name: /^continue$/i });   // permission priming (first use only)
+  const shutter = tid(page, 'camera-shutter');
+  await cont.or(shutter).first().waitFor({ timeout: 15000 });
+  if (await cont.isVisible()) await cont.click();
+  await shutter.waitFor({ timeout: 15000 });
+  await shutter.click();
   await tid(page, 'palette').waitFor(PALETTE_WAIT);
   assert.ok(await tid(page, 'swatch').count() >= 2);
 }));
@@ -175,6 +181,21 @@ T('boot failure: app.js blocked -> boot-failure line links to reset.html (A6)', 
     assert.match(await link.getAttribute('href'), /reset\.html/);
   } finally { await browser.close(); await server.close(); }
 });
+
+T('axe on Home states: empty, result (D1), entry detail, settings', async () => withApp({}, async ({ page }) => {
+  assert.deepEqual(await axeSeriousViolations(page), [], 'H0 empty');
+  await tid(page, 'sample-fruits').click();
+  await tid(page, 'palette').waitFor(PALETTE_WAIT);
+  await tid(page, 'library-item').first().waitFor(PALETTE_WAIT);
+  assert.deepEqual(await axeSeriousViolations(page), [], 'D1 result + library');
+  await tid(page, 'library-item').first().click();
+  await tid(page, 'entry-dialog').waitFor();
+  assert.deepEqual(await axeSeriousViolations(page), [], 'entry detail');
+  await tid(page, 'entry-dialog').getByRole('button', { name: /^done$/i }).click();
+  await tid(page, 'settings-open').click();
+  await tid(page, 'settings').waitFor();
+  assert.deepEqual(await axeSeriousViolations(page), [], 'settings');
+}));
 
 for (const [label, ctxOpts] of [['reduced motion', { reducedMotion: 'reduce' }], ['dark scheme', { colorScheme: 'dark' }], ['forced colors', { forcedColors: 'active' }]]) {
   T(`${label}: sample flow works and has no serious axe issues`, async () => withApp({ contextOptions: ctxOpts }, async ({ page }) => {

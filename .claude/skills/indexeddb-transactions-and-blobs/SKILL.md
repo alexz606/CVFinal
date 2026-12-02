@@ -31,3 +31,8 @@ Reference code: `docs/03-indexeddb-storage.md` §4.
    `deleteEntry`, **`restoreEntry(entry)`** (Undo: re-insert exactly what `getEntry` returned, same ids, one transaction;
    D-006), `getSetting`, `setSetting`, `estimateStorage`, `requestPersist`, `exportLibrary` / `importLibrary` (JSON, images
    base64, import merges), **`resetAppData({onBlocked})`**. UI code never calls `indexedDB` directly.
+
+## Undo delete: no time limit (D-006; `docs/design/flow-and-states.md` §10.2)
+Delete at once in IndexedDB, **keep the full `getEntry(id)` result (with Blobs) in memory**, and Undo calls `restoreEntry(entry)`
+(same ids, one transaction). Show a **persistent "Undo delete" button** beside the "Your library" heading until the next delete or
+the page is left; never a timed toast. After a delete, focus goes to **Undo delete** (D-008 V2). Do not depend on a `pagehide` write.

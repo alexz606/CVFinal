@@ -30,3 +30,13 @@ Apple assets, icons or the SF fonts' licensing-restricted files.
 - Specs for: app bar, capture sheet, processing state, palette card (swatches with share bar,
   HEX/RGB labels, copy button), library grid card, settings sheet, toasts.
 - States for every component: default, hover, pressed, focus-visible, disabled, loading, error.
+
+## Rules from the build
+- **No inline styles (D-003):** dynamic values (swatch color, progress, share width) are CSS custom properties set from JS with
+  `setProperty` and consumed in `tokens.css`/`app.css` (`background: var(--swatch)`); never `style="..."`.
+- **Verify contrast on rendered pixels, not composite maths** (blur bleed and fills): dark glass alpha .84, `--ink-2` #d1d1d6
+  (`docs/design/visual-spec.md`, `knowledge/ui-designer-apple-liquid-glass/examples/README.md`).
+- **Dialogs with sticky headers/footers need `scroll-padding`** (block-start/end = sticky height) so a focused control is not hidden
+  behind them (WCAG 2.4.11 focus not obscured); test dialog scroll at 320 px and 200 % zoom (D-007, `docs/design/a11y-review-sable.md`).
+- Reduced motion uses `0.01ms`, not 0, so `transitionend` still fires.
+- **Live regions in dialogs** belong inside the `<dialog>` (page is inert); one announcement per message (focus or alert).

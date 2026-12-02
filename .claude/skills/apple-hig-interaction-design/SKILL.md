@@ -29,3 +29,12 @@ Owner: `ux-designer-apple-hig` (Wren) · Used by: `ui-designer-apple-liquid-glas
 ## Deliverables
 User flow diagram, screen list with all states, copy deck, and an interaction spec per screen,
 handed to Sable (visuals) and `frontend-engineer` via the orchestrator.
+
+## Undo delete: no time limit (D-006; `docs/design/flow-and-states.md` §10.2)
+Delete at once in IndexedDB, **keep the full `getEntry(id)` result (with Blobs) in memory**, and Undo calls `restoreEntry(entry)`
+(same ids, one transaction). Show a **persistent "Undo delete" button** beside the "Your library" heading until the next delete or
+the page is left; never a timed toast. After a delete, focus goes to **Undo delete** (D-008 V2). Do not depend on a `pagehide` write.
+
+## Dialogs and announcements (Noor A-series, D-007)
+Live regions go **inside** every modal dialog (the page is inert behind it). Announce a message by focus **or** by an alert, never
+both with the same text. Give dialogs `scroll-padding` for sticky headers/footers so focus is never hidden. Banners: max 2 visible, "[n more]".

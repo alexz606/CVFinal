@@ -109,4 +109,4 @@ Design and planning examples (Sable 02, Wren 01–03, orchestrator 01–03) are 
    (netlify-deploy-engineer, post-deploy check). UNVERIFIED until a real deploy.
 4. **Real quota test** (`tests/e2e/db.test.mjs`) skips itself if a Chromium build ignores the CDP override; Firefox and Safari quota
    behaviour UNVERIFIED.
-5. `maxSide` clamp: D-008 A1 says 1024, `public/worker.js` clamps 512 (and `k` ≤ 16) after the palette review; notes cite both.
+5. ~~`maxSide` clamp~~ settled by D-009 C1c: `maxSide` ≤ 512, `k` ≤ 16, ≤ 65,536 samples; the worker code is authoritative.

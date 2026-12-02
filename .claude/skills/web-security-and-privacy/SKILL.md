@@ -35,6 +35,9 @@ default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-
 - Also send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `Permissions-Policy: camera=(self), microphone=(), geolocation=()` (on `/*`).
 
+- **No inline styles:** JS sets only custom properties via `setProperty('--swatch', hex)`; everything else is in CSS files.
+  Review rule: grep for `style=`, `<style`, `innerHTML` with styles, `cssText` (D-003, `tests/fixtures/csp-probe`).
+
 ## Code review checklist
 - No `innerHTML` with user-controlled strings (file names!) — use `textContent`.
 - Validate file type and size; decode images via `createImageBitmap` only.

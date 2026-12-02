@@ -23,3 +23,11 @@ Technical causes: `docs/05-troubleshooting-hangs-devtools.md`.
 Rules: plain language, no error codes in the main text (put details behind "Details" for
 support), never lose the user's photo on failure, every error has a next step, and announce
 errors to screen readers (`role="alert"`).
+
+## Undo delete: no time limit (D-006; `docs/design/flow-and-states.md` §10.2)
+Delete at once in IndexedDB, **keep the full `getEntry(id)` result (with Blobs) in memory**, and Undo calls `restoreEntry(entry)`
+(same ids, one transaction). Show a **persistent "Undo delete" button** beside the "Your library" heading until the next delete or
+the page is left; never a timed toast. After a delete, focus goes to **Undo delete** (D-008 V2). Do not depend on a `pagehide` write.
+- Delete failure: persistent "Couldn't delete" message with Dismiss (no auto-dismiss).
+- Banners (D-009 S8): U1 and U2 are `role="status"`, at most 2 banners visible, the rest collapse into "[n more]"; **E1 keeps
+  `role="alert"`** and moves focus to its main button. Codes `E_BUSY` and unknown errors show E4; `E_NO_PIXELS` shows an F message or E4.

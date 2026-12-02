@@ -32,13 +32,14 @@ export const RECORDER = () => {
   if (document.documentElement) start(); else addEventListener('DOMContentLoaded', start);
 };
 
-export async function newPage(browser, server, mode = 'light', { path = '', extra = {}, ctx = null } = {}) {
+export async function newPage(browser, server, mode = 'light', { path = '', extra = {}, ctx = null, beforeGoto = null } = {}) {
   const context = ctx || await browser.newContext({ ...(MODES[mode] || {}), permissions: ['clipboard-read', 'clipboard-write'], ...extra });
   if (!ctx) { await withAxe(context); await context.addInitScript(RECORDER); }
   const page = await context.newPage();
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push('console: ' + m.text()); });
+  if (beforeGoto) await beforeGoto(page);
   await page.goto(server.url + path + (path.includes('?') ? '&test' : '?test'));
   if (!path || path.startsWith('index')) await page.waitForFunction(() => window.__appReady === true, null, { timeout: 30000 });
   return { context, page };

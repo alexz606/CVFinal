@@ -26,3 +26,12 @@ Owner: `accessibility-expert` · Used by: `ui-designer-apple-liquid-glass`, `ux-
 ## Testing
 Automated: axe-core in Playwright for every screen and state. Manual: keyboard-only pass,
 VoiceOver (Safari) and NVDA/ChromeVox pass, high-contrast and reduced-transparency modes.
+
+## Rules from the build (Noor's reviews: `docs/design/a11y-review-wren.md`, `a11y-review-sable.md`; D-007, D-009)
+- **Undo has no time limit** (timed undo fails slow and keyboard users): persistent "Undo delete" button, focus moves to it after a delete.
+- **Live regions inside every modal dialog.** While a `<dialog>` is modal the rest of the page is inert, so a status/alert region on
+  the page is not announced: put a dedicated `role="status"`/`role="alert"` region *inside* the dialog.
+- **Single announcement rule:** each message is announced by focus **or** by an alert/status region, never both with the same
+  text (double speech). Moving focus to a container with the dialog name = focus case; banners that keep focus put = alert case.
+- **Dialog scroll-padding** for sticky headers/footers so focused controls are not obscured (2.4.11); check at 320 px / 200 % zoom.
+- Banners: U1/U2 `role="status"`, max 2 visible plus "[n more]", E1 `role="alert"` with focus on its main button (D-009 S8).

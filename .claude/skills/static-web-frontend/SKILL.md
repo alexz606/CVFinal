@@ -27,3 +27,6 @@ public/
   `db.js` and `vision-client.js`.
 - No third-party CDNs, analytics or fonts from other origins (privacy + CSP).
 - All user-visible strings in one place to ease copy review.
+- **CSP-safe code (D-003):** no inline `<script>`, `<style>`, `style=""` or `on*=` attributes; the only inline-style mechanism is
+  `el.style.setProperty('--custom-property', value)` (colors of swatches, progress). Anything else goes in `styles/*.css`.
+  Classic scripts (e.g. `boot-guard.js`) are external files. Evidence: `docs/security.md` §2, `docs/decisions.md` D-003.

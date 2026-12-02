@@ -30,20 +30,17 @@ for (const mode of modes) {
     rec(mode, 'settings dialog', await axe(page));
     await page.keyboard.press('Escape');
     // working (engine slowed) and E1 (engine blocked) on separate pages of the same context
-    const w = await context.newPage();
-    await w.route('**/opencv.js', async (route) => { await new Promise((r) => setTimeout(r, 15000)); route.continue().catch(() => {}); });
-    await w.goto(server.url + '?test'); await w.waitForFunction(() => window.__appReady === true);
+    const slow = (pg) => pg.route('**/opencv.js', async (route) => { await new Promise((r) => setTimeout(r, 15000)); route.continue().catch(() => {}); });
+    const { context: c2, page: w } = await newPage(browser, server, mode, { beforeGoto: slow });
     await w.getByTestId('sample-baboon').click(); await w.getByTestId('tray').waitFor({ state: 'visible' });
     await w.waitForTimeout(500);
     rec(mode, 'working (W1 loading)', await axe(w));
-    await w.close();
-    const e = await context.newPage();
-    await e.route('**/opencv.js', (route) => route.abort());
-    await e.goto(server.url + '?test'); await e.waitForFunction(() => window.__appReady === true);
+    await c2.close();
+    const { context: c3, page: e } = await newPage(browser, server, mode, { beforeGoto: (pg) => pg.route('**/opencv.js', (route) => route.abort()) });
     await e.getByTestId('banner-error').waitFor({ timeout: 40000 });
     await e.waitForTimeout(400);
     rec(mode, 'E1 banner', await axe(e), { overflowX: await e.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth) });
-    await e.close();
+    await c3.close();
     for (const p of ['how-it-works.html', 'resources.html']) {
       const q = await context.newPage(); await q.goto(server.url + p); rec(mode, p, await axe(q), { overflowX: await q.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth) }); await q.close();
     }

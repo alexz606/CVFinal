@@ -41,3 +41,12 @@ Source: https://code.claude.com/docs/en/sub-agents and https://code.claude.com/d
    `claude --debug` and search the debug log for skipped files / unrecognized fields.
 4. Retro (phase 5): collect what went wrong from handoff reports; turn repeated mistakes into
    explicit rules in the relevant skill, not in long agent prompts.
+
+## Lessons from the build
+- **Orchestrator without the Agent tool** (D-000): a nested orchestrator may lack `Agent`. The main session spawns the experts from
+  the orchestrator's delegations (no `model` parameter) and returns each Handoff report unchanged; routing and decisions stay with the
+  orchestrator. Put this in the delegation preamble; do not give experts `Agent`/`SendMessage` to work around it.
+- **Never trust one source of truth that can lag:** examples and linters written before a decision go stale (the example netlify
+  linter allowed a CSP on `/*`). Re-run `knowledge/_tools/verify-all.sh` and `check_team.py` after every decision that changes a
+  contract, and fix the examples in the same batch.
+- Turn each repeated mistake into one rule plus an evidence path in the skill (this section is the pattern).

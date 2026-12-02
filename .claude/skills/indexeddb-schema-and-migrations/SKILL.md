@@ -33,3 +33,9 @@ Reference: `docs/03-indexeddb-storage.md` §2–3 and the built module `public/j
 2. Use `event.target.transaction` to read/transform existing data inside the upgrade.
 3. Test upgrade from **every** previous version with fixtures (QA).
 4. Document the change in `docs/03-indexeddb-storage.md`.
+
+## openDb handlers come from the first caller only (Quinn, `public/js/db.js`)
+`openDb({onBlocked, onVersionChange})` shares one connection; the handlers of the **first** call win and later calls reuse the
+connection and ignore theirs. So: **register the handlers once, at app start** (`app.js` boot, and separately on `reset.html`), before
+any other module calls the db API; never pass handlers from feature code. Test it: open a second tab at a higher version and check U2
+fires in the first tab (example 02 in `knowledge/indexeddb-expert/examples`).

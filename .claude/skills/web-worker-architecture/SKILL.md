@@ -15,12 +15,11 @@ Worker → main:
 - `{ type: 'ready', version }` · `{ type: 'fatal', message }`
 - `{ type: 'progress', id, stage }` (`'prepare' | 'cluster' | 'finish'`)
 - `{ type: 'result', id, palette, quantized: {width, height, buffer}, timings: {wait, decode, extract, total, heapBytes} }`
-- `{ type: 'error', id, code: 'E3' | 'E_PIPELINE', message }`
+- `{ type: 'error', id, code: 'E3' | 'E_PIPELINE' | 'E_BUSY' | 'E_NO_PIXELS', message }`
 Client rejects with `VisionError` code `E1` (engine failed / not ready in 30 s), `E2` (20 s watchdog), `E3` (out of memory),
-`E_PIPELINE`, `CANCELLED`. The worker clamps `maxSide` and `resultMaxSide` (≤ 2048) and caps decode at 4096 px (one allocation past 1 GiB of heap
+`E_PIPELINE`, `E_BUSY` (queue cap 8; the UI disables Add while working, `app.js` maps it to E4), `E_NO_PIXELS` (separate code; `app.js` maps it to an F message or E4), `CANCELLED`. The worker clamps `maxSide` ≤ 512 (default 256), `resultMaxSide` ≤ 2048, `k` ≤ 16 (D-009 C1c) and caps k-means samples at 65,536 and caps decode at 4096 px (one allocation past 1 GiB of heap
 kills the tab with no catchable error); the client **recycles the worker above 512 MiB heap** and **respawns it after E3**
-(Wasm memory never shrinks). `maxSide` cap: D-008 A1 says 1024; after Arlo's palette review (`docs/design/review-arlo-palette.md`)
-`public/worker.js` clamps `maxSide` ≤ 512 and `k` ≤ 16 (1024 with K=32 ran past the 20 s watchdog). The code is the source of truth.
+(Wasm memory never shrinks). Numbers are authoritative in the worker code (D-009 C1c supersedes D-008 A1's 1024).
 
 ## Rules
 - One worker for the app's lifetime; it owns the OpenCV runtime.
