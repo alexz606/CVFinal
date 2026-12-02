@@ -52,3 +52,16 @@ fixes by the same expert instead of starting fresh.
 ## When not to delegate
 "Use the main conversation when: The task needs frequent back-and-forth … Multiple phases share significant context … You're
 making a quick, targeted change". Small integration fixes can stay with the orchestrator.
+
+## Found in the build: the orchestrator may run WITHOUT the Agent tool (D-000)
+The `Agent` tool is only available to an agent that runs as the **main thread** (`claude --agent orchestrator`) or to a
+subagent that lists it and is within the depth limit. In this build the orchestrator ran as a **nested subagent that had no
+`Agent` tool**, so it could not spawn experts itself. Working pattern (recorded in `docs/decisions.md` D-000):
+- The orchestrator writes each **delegation** exactly as it would for `Agent` (goal, owner, inputs pasted in, outputs, done-when,
+  out of scope) and ends its turn with them.
+- The **main session spawns the experts** from those delegations, unchanged and without a `model` parameter, and **returns
+  every Handoff report verbatim** to the orchestrator (resume it with its id or name).
+- **Routing and decisions stay with the orchestrator**: the main session does not reinterpret reports, merge scopes or decide
+  conflicts. The orchestrator reads the reports, decides, writes the decision into `docs/decisions.md` and issues the next
+  delegations. Tell the experts this too: they still only reply with a Handoff report and never contact each other.
+- Check first: if `Agent` is not in your tool list, say so in the plan and use this pattern instead of improvising.

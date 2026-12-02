@@ -6,10 +6,10 @@
 ## Interface contracts the orchestrator owns (change only with all affected owners)
 | Contract | Producer | Consumers | Verified pattern |
 |---|---|---|---|
-| Worker message protocol (`extract`, `ready`, `fatal`, `progress`, `result`, `error`, job `id`) | wasm-expert | frontend-engineer, opencv-js-expert, qa | knowledge/wasm-expert/examples/03 |
-| Palette shape `{hex, rgb:[r,g,b], share}` sorted by share | opencv-js-expert + color-science-expert | frontend, db, Sable | knowledge/opencv-js-expert/examples/02, color-science 02 |
-| `db.js` API (`openDb`, `savePhotoWithPalette`, `listPalettes`, `deleteEntry`, settings, export/import) + typed errors | indexeddb-expert | frontend, qa | knowledge/indexeddb-expert/examples/01–03 |
-| Error IDs and copy (E1–E3, S1–S3, U1–U2) | Wren | frontend, wasm, idb, a11y | knowledge/ux-designer-apple-hig/examples/03 |
+| Worker message protocol C1 (`extract`, `ready {version}`, `fatal {message}`, `progress` stages prepare/cluster/finish, `result` with `quantized` + `timings`, `error {code}`, job `id`; limits and recycle rule in D-008) | wasm-expert | frontend-engineer, opencv-js-expert, qa | knowledge/wasm-expert/examples/03 |
+| Palette shape C2/C3 `{hex, rgb, lab, share}` sorted by share, finished with hsl/name/textColor/contrast | opencv-js-expert + color-science-expert | frontend, db, Sable | knowledge/opencv-js-expert/examples/02, color-science 02 |
+| `db.js` API C4 (`openDb`, `savePhotoWithPalette`, `listEntries`, `getEntry`, `deleteEntry`, `restoreEntry`, settings, export/import, `resetAppData`) + `DbError` S1/U1/U2/VERSION/UNKNOWN | indexeddb-expert | frontend, qa | knowledge/indexeddb-expert/examples/01–03 |
+| Error IDs and copy C5 (E1–E4 incl. E3b, S1–S3, U1–U2, B1, R1–R5, P1) | Wren | frontend, wasm, idb, a11y | knowledge/ux-designer-apple-hig/examples/03 |
 | Tokens (`tokens.css`) | Sable | frontend | knowledge/ui-designer-apple-liquid-glass/examples/01 |
 | Headers (`netlify.toml`) incl. CSP | netlify-deploy-engineer + privacy reviewer | everyone | knowledge/netlify-deploy-engineer/examples/01 |
 
@@ -21,9 +21,9 @@
 4 Deploy: production URL passes `post-deploy-check.mjs`.
 5 Retro: the meta-agent updates skills and knowledge from lessons.
 
-## Open items to schedule first (found during knowledge verification)
-1. **opencv-js-expert:** run the three OpenCV examples against the real opencv.js (they were not executable in the
-   research session).
-2. **privacy-security-reviewer + wasm-expert:** run the CSP probe with the real opencv.js worker (`'wasm-unsafe-eval'`
-   alone, or `'unsafe-eval'` too?).
-3. **netlify-deploy-engineer:** confirm a 10.96 MB `opencv.js` deploys and is served compressed.
+## Open items found during knowledge verification: status after the build
+1. ~~opencv-js-expert: run the three OpenCV examples~~ **Done** (Remy, Chromium, all PASS). It also found that `cv` is a thenable,
+   not a Promise (D-002).
+2. ~~privacy-security-reviewer + wasm-expert: CSP with the real opencv.js worker~~ **Answered** (Vera): the worker needs
+   `'unsafe-eval'` and `connect-src 'self' data:`; the page needs neither (D-003).
+3. **netlify-deploy-engineer:** confirm a 10.96 MB `opencv.js` deploys and is served compressed (still open until the deploy).

@@ -27,13 +27,25 @@ operation". "If the 'unsafe-eval' source keyword is used, then this overrides an
 | `script-src 'self' 'wasm-unsafe-eval'` | ✅ | `EvalError` (blocked) |
 | `script-src 'self' 'unsafe-eval'` | ✅ | ✅ |
 
-## What this means for opencv.js 4.13.0
-- It compiles embedded Wasm, so `'wasm-unsafe-eval'` is **required**.
-- Its Emscripten/Embind glue contains `new Function` (2 occurrences, found by inspecting the file). If that path runs
-  at startup or during calls, the worker also needs `'unsafe-eval'`.
-- **Still unverified:** whether opencv.js works under `'wasm-unsafe-eval'` alone. Test it by running the real worker
-  with the policy in example 01. If it throws `EvalError`, scope `'unsafe-eval'` to the `/worker.js` response only and
-  keep the page policy strict.
+## What this means for opencv.js 4.13.0 (answered: measured with the real file)
+Vera, `tests/fixtures/csp-probe`, Chromium, real opencv.js 4.13.0, policy on the **worker's own response** (`docs/security.md` §1):
+
+| Worker response `script-src` | Result |
+|---|---|
+| none (control) | works |
+| `'self' 'wasm-unsafe-eval'` | **fails at `importScripts`**: `EvalError: Evaluating a string as JavaScript violates … 'unsafe-eval' is not an allowed source` |
+| `'self' 'wasm-unsafe-eval' 'unsafe-eval'`, `connect-src 'self'` | works, but a CSP violation `connect-src blocked data` is reported (opencv.js fetches its embedded `data:` Wasm and falls back) |
+| same + `connect-src 'self' data:` | works, no violations |
+
+So the opencv.js worker needs **`'wasm-unsafe-eval'` and `'unsafe-eval'`** (Embind's `new Function` runs while loading) **and
+`connect-src 'self' data:`**. The page needs neither: **the page CSP has no `'unsafe-eval'`** and `connect-src 'self'`.
+Firefox and Safari: UNVERIFIED (expect the same, it is spec behaviour).
+
+**D-003 deployment rule:** the page CSP goes on explicit HTML paths only (`/`, `/index.html`, `/how-it-works(.html|/)`,
+`/resources(.html|/)`, `/reset(.html|/)`), the worker CSP only on `/worker.js`, and no CSP on `/*`; otherwise `/worker.js`
+receives two policies, and all delivered policies are enforced. Accepted residual risk: `'unsafe-eval'` in the worker only
+(no DOM, first-party same-origin scripts, `connect-src` has no network host, `data:` cannot send anything out).
+Page CSP also forbids inline script, inline `<style>` and `style=""` attributes (JS-set `element.style.x` is allowed).
 
 ## Baseline page policy
 ```

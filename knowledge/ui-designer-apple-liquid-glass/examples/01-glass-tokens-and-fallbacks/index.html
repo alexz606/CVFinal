@@ -9,6 +9,9 @@
     --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     --radius-lg: 24px; --radius-md: 16px; --space-3: 12px; --space-4: 16px;
     --ink: #111114;                                  /* text on glass */
+    --ink-2: #34343a;                                /* secondary text on glass (public/styles/tokens.css) */
+    --focus: #004aa8;                                /* focus ring; 3px, offset 2px; >= 3:1 on glass and 8.3:1 on white */
+    --swatch-min: 88px;                              /* swatch min size (>= 44pt target with margin) */
     --glass-tint: 255 255 255; --glass-alpha: .72;   /* light glass */
     --glass-blur: 24px; --glass-saturate: 1.6;
     --glass-border: rgb(255 255 255 / .6);
@@ -16,11 +19,12 @@
     --dur: 260ms; --ease: cubic-bezier(.2, .8, .2, 1);
   }
   @media (prefers-color-scheme: dark) {
-    :root { --ink: #f5f5f7; --glass-tint: 28 28 30; --glass-alpha: .80; /* .70 measured 5.76:1 over white photos; .80 restores margin */ --glass-border: rgb(255 255 255 / .14); }
+    :root { --ink: #f5f5f7; --ink-2: #d1d1d6; --focus: #7db6ff; --glass-tint: 28 28 30; --glass-alpha: .84; /* .70 gave 5.76:1 over white photos; .80 gave 8.25:1 for ink but 4.2:1 for ink-2 on a fill; .84 clears both (visual-spec) */ --glass-border: rgb(255 255 255 / .14); }
   }
   /* Accessibility: Reduce Transparency -> solid surface; Reduce Motion -> no animation */
   @media (prefers-reduced-transparency: reduce) { :root { --glass-alpha: 1; --glass-blur: 0px; } }
-  @media (prefers-reduced-motion: reduce) { :root { --dur: 0ms; } }
+  /* 0.01ms, not 0: transitionend/animationend still fire for code that waits on them (tokens.css) */
+@media (prefers-reduced-motion: reduce) { :root { --dur: 0.01ms; } }
 
   body { margin: 0; font: 17px/1.4 var(--font); }
   .photo { height: 320px; background: linear-gradient(90deg, #e63946 0 50%, #1d3557 50% 85%, #f1faee 85%); }
@@ -47,6 +51,10 @@
 //  * TEXT ON GLASS stays >= 4.5:1 even over the worst underlying photo color. Blur only mixes
 //    colors that are already behind the glass, so checking the glass tint composited over the
 //    darkest and lightest photo colors bounds the result (saturate() can push it slightly; keep margin).
+//  LIMIT (found in the build): this composite maths ignores blur bleed (a bright edge next to the tray bleeds into it) and
+//  fills/tints placed on the glass (a --fill track, a palette tint up to .08). The rendered-pixel method (screenshot, sample
+//  the real pixel behind each glyph) is stricter: Sable's 303 pixel checks caught dark ink-2 at 4.21:1 / 3.78:1 with alpha .80,
+//  which this maths would have passed. Use this as a first gate only; the app's tokens were verified by pixels.
 // Sources: Apple HIG Materials (Liquid Glass for the functional layer; legibility), HIG Color, HIG Accessibility;
 //          MDN backdrop-filter, prefers-reduced-transparency, prefers-reduced-motion; WCAG 2.2 1.4.3.
 const log = []; const say = (s) => log.push(s);
@@ -59,6 +67,7 @@ const tray = document.getElementById('tray');
 const cs = getComputedStyle(tray);
 const [tr, tg, tb, ta = 1] = parse(cs.backgroundColor);
 const ink = parse(cs.color).slice(0, 3);
+const ink2 = parse(cs.getPropertyValue('--ink-2').trim().replace(/^#(..)(..)(..)$/, (_, r, g, b) => `${parseInt(r, 16)} ${parseInt(g, 16)} ${parseInt(b, 16)}`));
 say(`glass background: ${cs.backgroundColor}; backdrop-filter: ${cs.backdropFilter || cs.webkitBackdropFilter}`);
 say(`dark scheme: ${matchMedia('(prefers-color-scheme: dark)').matches}, reduced transparency: ${matchMedia('(prefers-reduced-transparency: reduce)').matches}`);
 
@@ -66,9 +75,9 @@ const photoColors = [[230, 57, 70], [29, 53, 87], [241, 250, 238], [0, 0, 0], [2
 let worst = Infinity;
 for (const bg of photoColors) {
   const comp = [tr, tg, tb].map((c, i) => Math.round(c * ta + bg[i] * (1 - ta)));   // alpha compositing
-  const r = contrast(ink, comp);
+  const r = Math.min(contrast(ink, comp), contrast(ink2, comp));   // primary and secondary text
   worst = Math.min(worst, r);
-  say(`over rgb(${bg}) -> surface rgb(${comp}) -> text contrast ${r.toFixed(2)}:1`);
+  say(`over rgb(${bg}) -> surface rgb(${comp}) -> ink ${contrast(ink, comp).toFixed(2)}:1, ink-2 ${contrast(ink2, comp).toFixed(2)}:1`);
 }
 say(`worst case ${worst.toFixed(2)}:1 (needs >= 4.5:1, design margin target 7:1)`);
 window.__result = { ok: worst >= 4.5 && ta < 1, log };

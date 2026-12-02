@@ -31,7 +31,7 @@ elements." Apple has two types: **Liquid Glass** and **standard materials** (ult
 |---|---|
 | functional layer over content | `position: sticky/fixed` toolbar, palette tray and sheets above the photo |
 | regular glass | `background: rgb(var(--glass-tint) / .72); backdrop-filter: blur(24px) saturate(1.6)` |
-| thicker material for text | raise alpha (dark scheme measured: .70 → 5.76:1 worst case; .80 → 8.25:1) |
+| thicker material for text | raise alpha (dark scheme measured: .70 → 5.76:1 worst case; .80 → 8.25:1 for `--ink` but only 4.2:1 for `--ink-2` on a fill; **.84 is the final token**, D-008) |
 | clear glass over bright content | add a `rgb(0 0 0 / .35)` dimming layer under the control |
 | standard materials in content | solid or lightly tinted surfaces for library cards and backgrounds, no blur |
 MDN `backdrop-filter`: "lets you apply graphical effects such as blurring or color shifting to the area behind an

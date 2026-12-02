@@ -46,6 +46,8 @@ k-means is randomized. For tests and reproducible palettes, call `cv.setRNGSeed(
 In the product, use `KMEANS_PP_CENTERS` with 3 attempts for stable results.
 
 ## This app's defaults
-Downscale to ~256 px on the long side → Lab (perceptual) → K = 6 (user range 3–10) → criteria (EPS+MAX_ITER, 20, 1.0)
-→ attempts 3 → `KMEANS_PP_CENTERS` → shares from label counts → centers Lab→RGB → sort by share. color-science-expert
-then merges near-duplicates (ΔE < 6).
+Downscale to ~256 px on the long side → **true CIELAB floats** (`CV_32FC3` scaled 0..1 into `cvtColor`, L 0-100; D-004 R3, not 8-bit
+Lab) → K = 6 (user range 3–10), **capped at the number of distinct colours** → criteria (EPS+MAX_ITER, 20, 1.0) → attempts 3 →
+`KMEANS_PP_CENTERS` with **`cv.setRNGSeed(0x5eed)`** first (same photo, same palette) → shares from label counts → centers Lab→RGB
+(`1×K CV_32FC3`) → sort by share. `color.js` `finalizePalette` then merges near-duplicates at **ΔE76 < 8** and drops clusters under
+**1 %** (`minShare` 0.01; blur edge clusters, Iris's review `docs/design/palette-review-iris.md`).

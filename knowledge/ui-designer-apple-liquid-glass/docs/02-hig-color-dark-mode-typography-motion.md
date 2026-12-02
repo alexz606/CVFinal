@@ -35,7 +35,7 @@
 - "Add motion purposefully, supporting the experience without overshadowing it."
 - "**Make motion optional.**" "Aim for brevity and precision in feedback animations." "In apps, generally avoid adding
   motion to UI interactions that occur frequently." "Let people cancel motion."
-- CSS: `@media (prefers-reduced-motion: reduce)` collapses durations to 0 (verified, a11y example 02).
+- CSS: `@media (prefers-reduced-motion: reduce)` collapses durations to 0 (verified, a11y example 02); the app uses **0.01ms**, not 0, so `transitionend`/`animationend` still fire (`tokens.css`).
 
 ## Accessibility (visual parts, HIG)
 - "Strive to meet color contrast minimum standards". If not by default, provide a higher-contrast scheme when

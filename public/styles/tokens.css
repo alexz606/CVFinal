@@ -3,6 +3,10 @@
    Owner: Sable (ui-designer-apple-liquid-glass).  Spec: docs/design/visual-spec.md
    app.css (Milo) builds components on top of these tokens; do not hard-code colors there.
 
+   Focus rule for app.css: any focusable element that sets its own box-shadow (hover lift, glass highlight) must
+   re-add the gap in :focus-visible: box-shadow: <its shadow>, 0 0 0 calc(var(--focus-offset) + 1px) var(--focus-gap).
+   (:where() gives the base focus rule zero specificity, so any author box-shadow replaces the gap.)
+
    Order matters (same specificity, later wins):
      1 light defaults -> 2 dark -> 3 no backdrop-filter -> 4 reduced transparency
      -> 5 increased contrast -> 6 reduced motion -> 7 forced colors
@@ -42,7 +46,10 @@
   --surface-2: #f7f7fa;
   --fill: rgb(120 120 128 / .14);       /* secondary button, segmented track, skeleton base */
   --fill-strong: rgb(120 120 128 / .24);/* hover/pressed on --fill */
-  --hairline: rgb(60 60 67 / .22);      /* dividers, card borders */
+  --hairline: rgb(60 60 67 / .22);      /* dividers, card borders (decorative, not a control boundary) */
+  --control-edge: #7a7a80;              /* boundary of inputs / segmented track / outline buttons: >= 3:1 on --bg, --surface, --surface-2 */
+  --control-edge-w: 1px;                /* 2px under prefers-contrast: more */
+  --fill-edge: transparent;             /* border color for --fill controls (secondary button, chips); --ink under more contrast */
   --scrim: rgb(0 0 0 / .35);            /* dimming under dialogs and clear glass (HIG: 35%) */
 
   /* Ink. Rule: only --ink and --ink-2 are used as TEXT on glass. */
@@ -119,6 +126,8 @@
   --sheet-max: 640px;
   --grid-min: 160px;                    /* library card min width; 2 columns at 360px */
   --bar-h: 56px;
+  --sheet-top-h: 64px;                  /* real height of .sheet-sticky-top (min-height); dialogs scroll-pad by it */
+  --sheet-bottom-h: 72px;               /* real height of .sheet-sticky-bottom */
   --bar-stack-h: 56px;                  /* height of the sticky top bar incl. wrapped nav row (108px < 720px, set below) */
   --hit: 44px;                          /* HIG 44x44; WCAG 2.2 AA minimum is 24x24 */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -136,6 +145,9 @@
   --stagger: 30ms;                      /* per-swatch pop-in delay step */
 }
 
+@media (max-width: 359.98px) {
+  :root { --swatch-min: 80px; }         /* 3 columns fit at 320 px with 24 px of slack (3x80 + 2x12 gaps + 2x16 gutters) */
+}
 @media (max-width: 719.98px) {
   :root { --bar-stack-h: 108px; }       /* brand row 56 + nav row 44 + gap 8 */
 }
@@ -149,6 +161,7 @@
     --fill: rgb(120 120 128 / .32);
     --fill-strong: rgb(120 120 128 / .46);
     --hairline: rgb(255 255 255 / .16);
+    --control-edge: #8e8e93;
     --scrim: rgb(0 0 0 / .55);
 
     --ink: #f5f5f7;
@@ -225,6 +238,9 @@
     --hairline: currentColor;
     --glass-border: currentColor;
     --ink-2: var(--ink);
+    --control-edge: var(--ink);
+    --control-edge-w: 2px;
+    --fill-edge: var(--ink);
     --swatch-edge: inset 0 0 0 2px currentColor;
   }
 }
@@ -241,6 +257,8 @@
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;   /* safety net for hard-coded transition times in app.css */
+    transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
 }
@@ -248,8 +266,11 @@
 /* ---- 7. Forced colors (Windows High Contrast): system colors only ---------- */
 @media (forced-colors: active) {
   :root {
-    --focus: Highlight;
+    --focus: CanvasText;                /* max contrast against Canvas in every theme; color chips use Highlight (below) */
     --focus-gap: Canvas;
+    --ink-disabled: GrayText;
+    --control-edge: CanvasText;
+    --fill-edge: CanvasText;
     --glass-border: CanvasText;
     --hairline: CanvasText;
     --swatch-edge: inset 0 0 0 2px CanvasText;
@@ -341,27 +362,38 @@ dialog::backdrop { background: var(--scrim); }
 /* Color chip: any element that shows a palette color (swatch button, share-bar segment, library strip segment).
    JS sets --swatch (hex) and --swatch-ink (Iris textColor) with style.setProperty. */
 .color-chip {
+  position: relative;                   /* anchors .badge-copied */
   --swatch: #808080;
   --swatch-ink: #000000;
   background: var(--swatch);
   color: var(--swatch-ink);
   box-shadow: var(--swatch-edge);
 }
+/* The base focus rule uses :where() (zero specificity), so re-add the gap next to the chip's own edge shadow. */
+.color-chip:focus-visible { box-shadow: var(--swatch-edge), 0 0 0 calc(var(--focus-offset) + 1px) var(--focus-gap); }
 @media (forced-colors: active) {
   /* Keep the real color (the palette is the content) and add a system-colored edge. */
   .color-chip { forced-color-adjust: none; box-shadow: none; border: 2px solid CanvasText; }
-  .color-chip:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
+  .color-chip:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; box-shadow: none; }
 }
 
-/* "Copied" badge (aria-hidden; the status region does the announcing). Placed top-end of the swatch. */
+/* "Copied" badge: a 24 px check-mark circle (aria-hidden; the status region says "Copied ..."). Glyph only, so
+   WCAG 1.4.12 text-spacing overrides cannot make it wrap or overlap the label. Any text node inside is hidden
+   (font-size 0). On a .color-chip it sits in the top-end corner, away from the bottom-start label. */
 .badge-copied {
-  display: inline-flex; align-items: center; gap: var(--space-1);
-  min-height: 24px; padding: 2px var(--space-2);
-  border-radius: var(--radius-pill);
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  box-sizing: border-box; width: 24px; height: 24px; padding: 0; overflow: hidden;
+  border-radius: 50%;
   background: var(--badge-bg); color: var(--badge-ink);
-  font: var(--type-caption-strong);
+  font-size: 0; letter-spacing: 0; word-spacing: 0; line-height: 0;
   box-shadow: 0 0 0 2px var(--badge-ring);
 }
+.badge-copied::before {                  /* CSS-drawn check: no font glyph, no text */
+  content: ""; width: 5px; height: 10px; margin-top: -2px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.color-chip > .badge-copied { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; }
 @media (forced-colors: active) {
   .badge-copied { background: CanvasText; color: Canvas; box-shadow: none; outline: 2px solid Canvas; }
 }
@@ -393,7 +425,7 @@ dialog::backdrop { background: var(--scrim); }
 .skeleton {
   border-radius: var(--radius-md);
   background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 50%, var(--skeleton-a) 75%) 0 0 / 400% 100%;
-  animation: cpe-shimmer 1.4s linear infinite;
+  animation: cpe-shimmer 1.4s linear 4;       /* about 5.6 s, then flat (WCAG 2.2.2: decoration must stop) */
 }
 
 /* Spinner (inside a button or next to a text line; text is always present). */
@@ -432,9 +464,76 @@ dialog.glass-thick, dialog.surface {
   position: sticky; z-index: 1;
   background: rgb(var(--glass-tint));    /* opaque so scrolled text never shows through the header or footer */
 }
-.sheet-sticky-top { top: 0; }
-.sheet-sticky-bottom { bottom: 0; }
+.sheet-sticky-top { top: 0; box-sizing: border-box; min-height: var(--sheet-top-h); }
+.sheet-sticky-bottom { bottom: 0; box-sizing: border-box; min-height: var(--sheet-bottom-h); }
+/* WCAG 2.4.11: a dialog is its own scroll container, so html's scroll-padding does not reach it. Keep these in sync
+   with the real sticky heights (padding and borders included; override --sheet-top-h / --sheet-bottom-h on the dialog if they differ). */
+dialog.glass-thick, dialog.surface {
+  scroll-padding-top: calc(var(--sheet-top-h) + var(--space-2));
+  scroll-padding-bottom: calc(var(--sheet-bottom-h) + var(--space-2));
+}
 @media (forced-colors: active) {
   .sheet-sticky-top, .sheet-sticky-bottom { background: Canvas; }
 }
 
+/* Disabled controls in forced colors use the system disabled color. */
+@media (forced-colors: active) {
+  :disabled, [aria-disabled="true"] { color: GrayText; border-color: GrayText; }
+}
+
+/* Segmented control (HEX | RGB | HSL, Photo | Color map). Markup:
+   <fieldset class="segmented"><legend class="visually-hidden">Copy colors as</legend>
+     <span class="segmented__item"><input class="segmented__input" type="radio" name="fmt" id="f1"><label class="segmented__label" for="f1">HEX</label></span> ...
+   Selected = 2 px --ink ring + --surface fill + a check mark + weight 600 (more than color or fill: WCAG 1.4.1, 1.4.11).
+   Track boundary uses --control-edge (>= 3:1). The native radio keeps keyboard behavior; it is transparent but covers its label. */
+.segmented {
+  display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 2px; min-width: 0;
+  background: var(--fill); border: var(--control-edge-w) solid var(--control-edge); border-radius: var(--radius-pill);
+}
+.segmented__item { position: relative; display: inline-flex; }
+.segmented__input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer;
+}
+.segmented__label {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+  min-height: var(--hit); box-sizing: border-box; padding: 0 var(--space-4);
+  border: 2px solid transparent; border-radius: var(--radius-pill);
+  color: var(--ink); font: var(--type-small); pointer-events: none;
+}
+.segmented__input:checked + .segmented__label {
+  background: var(--surface); border-color: var(--ink); font: var(--type-small-strong);
+}
+.segmented__input:checked + .segmented__label::before {
+  content: ""; width: 4px; height: 8px; margin-top: -2px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
+}
+.segmented__input:focus-visible + .segmented__label {
+  outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset);
+  box-shadow: 0 0 0 calc(var(--focus-offset) + 1px) var(--focus-gap);
+}
+.segmented__input:disabled + .segmented__label { color: var(--ink-disabled); }
+@media (hover: hover) { .segmented__input:not(:checked):not(:disabled):hover + .segmented__label { background: var(--fill-strong); } }
+@media (forced-colors: active) {
+  .segmented__input:checked + .segmented__label { border-color: Highlight; background: Canvas; }
+}
+
+/* Fields: number input, text input, file-input label. Put them on --surface or --bg (never directly on glass: error text
+   uses --danger-text, which is for solid surfaces only).
+   Invalid = aria-invalid="true" on the input + a .field-error line (glyph + text). Border is --control-edge (>= 3:1). */
+.field {
+  box-sizing: border-box; width: 100%; min-height: var(--hit); padding: var(--space-2) var(--space-3);
+  font: var(--type-body); color: var(--ink);
+  background: var(--surface); border: var(--control-edge-w) solid var(--control-edge); border-radius: var(--radius-sm);
+}
+.field::placeholder { color: var(--ink-2); opacity: 1; }
+.field:disabled { background: var(--fill); color: var(--ink-disabled); border-color: var(--hairline); }
+.field[aria-invalid="true"] { border-width: 2px; border-color: var(--danger-icon); }
+.field-label { display: block; margin-block-end: var(--space-1); font: var(--type-small-strong); color: var(--ink); }
+.field-help  { margin-block-start: var(--space-1); font: var(--type-caption); color: var(--ink-2); }
+.field-error {
+  display: flex; align-items: flex-start; gap: var(--space-2); margin-block-start: var(--space-1);
+  font: var(--type-small); color: var(--danger-text);
+}
+@media (forced-colors: active) {
+  .field[aria-invalid="true"] { border-style: double; border-width: 4px; }
+}

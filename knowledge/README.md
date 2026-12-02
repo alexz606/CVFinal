@@ -38,9 +38,11 @@ knowledge/_tools/
 - **Read in full from the live site:** Apple HIG (developer.apple.com JSON data), Claude Code docs (code.claude.com markdown).
 - **Search results only:** docs.netlify.com (blocked from the research environment). Those notes say so.
 
-## Verification results (`bash knowledge/_tools/verify-all.sh`, 2026-12-02, Node 22, Playwright Chromium)
+## Verification results (`AXE_JS=<axe-core/axe.min.js> bash knowledge/_tools/verify-all.sh`, 2026-12-02, Node 22, Playwright Chromium)
 ```
-SKIP  opencv-js-expert/* (3) (no opencv.js at public/vendor/opencv/4.13.0/opencv.js)
+PASS  opencv-js-expert/01-load-and-mat-lifecycle/load-and-mat.js      (Chromium classic worker, run.html)
+PASS  opencv-js-expert/02-kmeans-palette/kmeans-palette.js
+PASS  opencv-js-expert/03-crop-to-subject/crop-to-subject.js
 PASS  wasm-expert/01-module-instance-memory
 PASS  wasm-expert/02-streaming-and-mime
 PASS  wasm-expert/03-worker-transfer-watchdog
@@ -62,8 +64,11 @@ PASS  netlify-deploy-engineer/01-validate-toml
 PASS  netlify-deploy-engineer/02-post-deploy-check --self-test
 PASS  meta-agent/02-team-consistency-check
 ----
-passed: 20  failed: 0  skipped: 1
+passed: 23  failed: 0  skipped: 0
 ```
+The three OpenCV examples now run in Chromium through `run-in-chromium.mjs . "knowledge/opencv-js-expert/examples/run.html?ex=<file>"`
+(not with `node`: running opencv.js under `node` was blocked by the session policy, and the app runs it in a worker anyway). If
+`public/vendor/opencv/4.13.0/opencv.js` is missing, `verify-all.sh` now **fails** instead of skipping.
 Design and planning examples (Sable 02, Wren 01–03, orchestrator 01–03) are documents, so there is nothing to execute.
 
 ## Things verification taught us (now written into the notes)
@@ -72,19 +77,36 @@ Design and planning examples (Sable 02, Wren 01–03, orchestrator 01–03) are 
    `TransactionInactiveError`.
 3. Wasm: Chromium's exact error for a wrong MIME type is `TypeError: … Incorrect response MIME type. Expected 'application/wasm'.`
 4. CSP: `'wasm-unsafe-eval'` allows Wasm but still blocks `new Function` (which opencv.js's Embind glue contains), and a
-   worker's CSP comes from the worker script's own response headers.
+   worker's CSP comes from the worker script's own response headers. **Measured with the real opencv.js (D-003):** the worker needs
+   `'unsafe-eval'` and `connect-src 'self' data:`; the page needs neither; the page CSP goes on explicit HTML paths and the worker
+   CSP only on `/worker.js`, never on `/*`.
 5. axe-core: a nameless `div role="button"` is `aria-command-name` (not `button-name`), and a clickable `<div>` without a
    role isn't detected at all.
 6. QA: sampling a count right after an async action is flaky. Wait for the expected state.
-7. Design: dark glass at alpha .70 gave only 5.76:1 over white photos; .80 gives 8.25:1.
+7. Design: dark glass at alpha .70 gave only 5.76:1 over white photos; .80 gives 8.25:1 for `--ink` but `--ink-2` on a fill was only 4.2:1, so the final token is **.84** (rendered-pixel checks are stricter than composite maths).
 8. Team wiring: experts also needed `SendMessage` disabled (otherwise they could message each other), and the
    orchestrator needed `SendMessage` to resume experts.
 9. Tooling: `claude plugin validate` 2.1.334 passed an agent file whose YAML doesn't parse. Use `check_team.py` too.
+10. **opencv.js `cv` is a thenable Module, not a Promise** (D-002): `(cv instanceof Promise) ? await cv : cv` uses `cv` before init
+    and `await cv` never settles. Use `cv.Mat` if present, else `new Promise(r => cv.then(m => { delete m.then; r(m); }))`.
+11. K-means in true CIELAB floats (not 8-bit Lab), fixed seed `0x5eed`, K capped at the distinct colours, `minShare` 0.01 and
+    `mergeDeltaE` 8 in `color.js` (D-004, Iris's review).
+12. One allocation that needs the Wasm heap past 1 GiB kills the tab with no catchable error; clamp sizes first and recycle the
+    worker above 512 MiB (D-008 A1). A C++ OOM throws a bare number.
+13. Label contrast: black/white worst case is 4.61:1 at grey 117 and 4.58:1 at rgb(75,125,135) over all colours, not "5.3 mid-grey".
+14. Design maths vs pixels: composite contrast maths misses blur bleed and fills; rendered-pixel checks are stricter (dark glass
+    alpha .84, `--ink-2` #d1d1d6).
+15. Real quota test: CDP `Storage.overrideQuotaForOrigin` with `quotaSize` in bytes (50_000) + a 20 MB write gives a real
+    `QuotaExceededError` (Tess).
+16. Process: the orchestrator may run without the `Agent` tool; the main session then spawns experts from its delegations and
+    returns the reports (D-000).
 
 ## Open items
-1. **Run the three OpenCV.js examples** against the real `opencv.js` 4.13.0 (owner: opencv-js-expert). They pass
-   `node --check` and use only functions in the 4.13.0 export list, but executing the downloaded library was blocked by
-   the research session's permission policy.
-2. **CSP with the real opencv.js worker:** is `'wasm-unsafe-eval'` enough, or is `'unsafe-eval'` needed? (owners:
-   privacy-security-reviewer + wasm-expert; reuse privacy example 01).
-3. **Netlify:** confirm the 10.96 MB `opencv.js` deploys and is served compressed (netlify-deploy-engineer, post-deploy check).
+1. ~~Run the three OpenCV.js examples~~ **Done**: all PASS in Chromium (see `opencv-js-expert/examples/README.md`).
+2. ~~CSP with the real opencv.js worker~~ **Answered**: `'wasm-unsafe-eval'` is not enough; the worker needs `'unsafe-eval'` and
+   `connect-src 'self' data:` (Vera, D-003). Firefox and Safari: UNVERIFIED.
+3. **Netlify:** confirm the 10.96 MB `opencv.js` deploys and is served compressed, and how Netlify treats overlapping header rules
+   (netlify-deploy-engineer, post-deploy check). UNVERIFIED until a real deploy.
+4. **Real quota test** (`tests/e2e/db.test.mjs`) skips itself if a Chromium build ignores the CDP override; Firefox and Safari quota
+   behaviour UNVERIFIED.
+5. `maxSide` clamp: D-008 A1 says 1024, `public/worker.js` clamps 512 (and `k` ≤ 16) after the palette review; notes cite both.

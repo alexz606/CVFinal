@@ -52,6 +52,10 @@ Why: a `cv.Mat` in JS is a small handle; its pixels live in the WebAssembly **li
 (the Emscripten heap). The JS garbage collector cannot see or free that C++ allocation, so a
 forgotten Mat is a permanent leak for the life of the worker.
 
+**Measured (Arlo, D-008 A1):** a single allocation that needs the heap to grow *past* 1 GiB kills the whole tab with no catchable
+error (one 16500×16500 RGBA Mat), so the worker clamps sizes before OpenCV sees them and the client recycles the worker above
+512 MiB; Wasm memory never shrinks; an OOM below the cap throws a bare number from C++ (see doc 05 row 4).
+
 How big the heap is (4.13.0 build flags): starts at **128 MB**, `ALLOW_MEMORY_GROWTH=1`, maximum
 **1 GB**. MDN: `Memory.grow()` grows in 64 KiB pages and "**Detaches the previous `buffer`**" —
 which is why typed views such as `mat.data` must be re-read after new allocations.

@@ -34,6 +34,12 @@ Every task you hand to an expert contains:
 - When reports conflict (e.g. Liquid Glass translucency vs. contrast), the orchestrator asks the
   owners named in the roster, decides, and records the decision in `docs/decisions.md`.
 
+## If you have no `Agent` tool (happened in the build, D-000)
+Nested orchestrator runs may lack `Agent`. Then: write the delegations in the task format above and end the turn; the **main
+session spawns the experts** from them (no `model` parameter) and **returns each Handoff report unchanged**. Routing,
+decisions and the decision log stay with the orchestrator; the main session only relays. Say in the plan that you are working
+this way.
+
 ## Phase gates (from the roster)
 0 Team setup (meta) → 1 Design (Wren leads) → 2 Build → 3 Test (QA leads) → 4 Deploy
 (Netlify engineer leads) → 5 Retro (meta). Do not start a phase until the previous gate's exit

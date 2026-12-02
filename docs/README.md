@@ -61,5 +61,7 @@ official content was read from its public source repositories:
 | webassembly.org | `WebAssembly/website` (home page + `features.json`) |
 | Netlify docs | web-search results quoting docs.netlify.com + Netlify forum threads (not read in full; forum-only claims are flagged in doc 04) |
 
-Code snippets were written from the documented APIs and **have not been executed** in this
-research environment — the first build task should run the doc-01 pipeline in a real browser.
+Code snippets were first written from the documented APIs without being executed. The build then ran them against the real
+opencv.js in Chromium and corrected what failed: the readiness pattern (decision 2, D-002), the true-Lab pipeline (D-004, doc 01
+§5), the as-built IndexedDB schema (doc 03 §2), the CSP (D-003, `security.md`) and the heap limits (doc 02, doc 05 row 4).
+Snippets that are still untested are marked `UNVERIFIED`.

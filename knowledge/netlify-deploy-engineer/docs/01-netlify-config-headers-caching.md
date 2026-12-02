@@ -51,4 +51,15 @@ header name on separate lines builds a multi-value header.
 | `/vendor/opencv/*` (version in path) | `Cache-Control: public, max-age=31536000, immutable` |
 | `/*.wasm` (only for a split build) | `Content-Type: application/wasm` + immutable |
 | everything else | Netlify default (revalidate every load) |
-| `/*` | CSP, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` |
+| `/*` | `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (**no CSP here**, D-003) |
+| `/`, `/index.html`, and `/how-it-works`, `/resources`, `/reset` each as `x`, `x.html`, `x/` | page CSP (`script-src 'self' 'wasm-unsafe-eval'`, no `'unsafe-eval'`) |
+| `/worker.js` only | worker CSP: `script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-src 'self' data:` |
+
+**Why the CSP is not on `/*` (D-003, `docs/security.md`, root `netlify.toml`):** a worker's policy comes from its own
+response. `/*` also matches `/worker.js`, so a page CSP there would stack with the worker CSP, and when several policies are
+delivered all are enforced (the strictest wins), which would block opencv.js. Measured with the real opencv.js 4.13.0
+(Vera, `tests/fixtures/csp-probe`): `'wasm-unsafe-eval'` alone fails (EvalError, Embind uses `new Function`) and the worker
+also needs `connect-src 'self' data:` (opencv.js fetches its embedded `data:` Wasm). Rule design: every CSP rule matches a path no
+other CSP rule matches; check with `curl -I` that `/worker.js` has exactly one CSP and that every public HTML page is listed
+(`scripts/validate-netlify.py`). Whether Netlify merges, overrides or duplicates two matching rules is UNVERIFIED (no deploy
+yet), which is why the rules never overlap.

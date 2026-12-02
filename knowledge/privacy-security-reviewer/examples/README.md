@@ -22,4 +22,9 @@ resources loaded: 1, off-origin: 0
 ```
 (The `404` in example 02's console is the injected `<img src=x>`, which is expected.)
 
-**Open item for this agent:** repeat example 01 with the real `opencv.js` worker to settle whether `'unsafe-eval'` is needed.
+**Open item, now closed (Vera, `tests/fixtures/csp-probe`, real opencv.js 4.13.0):** the opencv.js worker needs
+**`'unsafe-eval'` as well as `'wasm-unsafe-eval'`** (with `'wasm-unsafe-eval'` alone `importScripts` throws `EvalError`: Embind's
+`new Function`) **and `connect-src 'self' data:`** (opencv.js fetches its embedded `data:` Wasm; without it a CSP violation is
+reported). Example 01 above is the minimal model of the first part (its third worker, `'unsafe-eval'`, is the one that
+works with `new Function`). The page CSP keeps no `'unsafe-eval'`; the worker policy is sent only on `/worker.js`, the page
+policy only on explicit HTML paths, never on `/*` (D-003, `docs/security.md`, root `netlify.toml`).

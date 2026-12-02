@@ -18,12 +18,12 @@ It is grounded in `../docs/` (HIG Materials, Color, Accessibility).
 ## Tokens
 | Part | Token / value |
 |---|---|
-| tray surface | `--glass-tint`/`--glass-alpha` (.72 light, .80 dark), `blur(24px) saturate(1.6)`, `--radius-lg` 24px, `--shadow` |
-| swatch | 72×72 px (≥ 44 pt hit target), `--radius-md` 16px, 1px inner border `rgb(0 0 0 / .12)` (light swatches on light glass stay visible) |
+| tray surface | `--glass-tint`/`--glass-alpha` (.72 light, .84 dark; D-008), `blur(24px) saturate(1.6)`, `--radius-lg` 24px, `--shadow` |
+| swatch | **min 88 px** (was 72; `--swatch-min`; ≥ 44 pt hit target), `--radius-md` 16px, 1px inner border `rgb(0 0 0 / .12)` (light swatches on light glass stay visible) |
 | swatch label | 13px/600 monospace-digits, color = black or white by WCAG contrast (color-science `bestLabelColor`) |
 | title | 17px/600 `--ink` |
 | share bar | 8px tall, `--radius-sm` 4px, 2px gaps between segments |
-| motion | swatches fade/scale in, 260ms `--ease`, staggered 30ms; 0ms under reduced motion |
+| motion | swatches fade/scale in, 260ms `--ease`, staggered 30ms; 0.01ms under reduced motion (not 0: `transitionend` must still fire) |
 
 ## States
 | State | Visual |
@@ -31,7 +31,7 @@ It is grounded in `../docs/` (HIG Materials, Color, Accessibility).
 | default | as above |
 | hover (pointer) | swatch lifts 2px, shadow +1 step |
 | pressed | scale .96 |
-| focus-visible | 3px `#0a84ff` ring, 3px offset (≥ 3:1 against the glass, checked in light and dark) |
+| focus-visible | 3px ring, offset 2px: `#004aa8` light / `#7db6ff` dark (≥ 3.5:1 on worst-case glass, 8.3:1 on white; first draft `#0a84ff` was too light on glass) |
 | copied | label briefly shows "Copied" plus a check icon, 1.2s, also announced via `role=status` |
 | loading | 6 placeholder swatches with a shimmer (static gray under reduced motion), title "Finding colors…" |
 | error | tray shows Wren's error copy and a "Try again" button; no empty swatches |
