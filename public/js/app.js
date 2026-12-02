@@ -5,7 +5,7 @@ import { DbError } from './db.js';
 import { createVisionClient } from './vision-client.js';
 import { finalizePalette } from './color/color.js';
 import { $, $$, el, icon, ICONS, urlBag } from './ui/dom.js';
-import { announce, alertAfterFocus, toast, openModal } from './ui/announce.js';
+import { announce, alertAfterFocus, cancelAnnouncements, toast, openModal } from './ui/announce.js';
 import { S, plural } from './ui/strings.js';
 import { validate, validationText, decodeBlob, resultPng, prepareImages } from './ui/capture.js';
 import { renderPalette, copyAll } from './ui/swatches.js';
@@ -38,8 +38,11 @@ if (!supported) {
 }
 
 function boot() {
-  const vision = createVisionClient({ workerUrl: 'worker.js', readyTimeoutMs: 30000, jobTimeoutMs: 20000 });
-  if (/[?&]test\b/.test(location.search)) window.__app = { vision, db: dbMod };
+  const params = new URLSearchParams(location.search);
+  const testMode = params.has('test');
+  const jt = testMode ? Number(params.get('jobTimeoutMs')) : NaN;      // test hook only (?test&jobTimeoutMs=1)
+  const vision = createVisionClient({ workerUrl: 'worker.js', readyTimeoutMs: 30000, jobTimeoutMs: Number.isFinite(jt) && jt > 0 ? jt : 20000 });
+  if (testMode) window.__app = { vision, db: dbMod };
 
   // ---- elements -------------------------------------------------------------------------------
   const addPanel = $('#add-panel'); const tray = $('#tray'); const resultEl = $('#result');
@@ -48,28 +51,47 @@ function boot() {
   const resultTitle = $('#result-title'); const savedStrip = $('#saved-strip');
   const banners = $('#banners'); const engineLine = $('#engine-line');
 
-  // ---- banners (E1, U1, U2) -----------------------------------------------------------------
-  let bannerFocusHeld = false;
+  // ---- banners (E1, U1, U2): at most 2 visible, the rest behind "[n more]" (D-009 S8) -------------------
+  const MAX_BANNERS = 2;
+  let bannerSpecs = []; let bannersExpanded = false;
+  function renderBanners(focusId) {
+    const hadFocus = banners.contains(document.activeElement);
+    const shown = bannersExpanded ? bannerSpecs : bannerSpecs.slice(0, MAX_BANNERS);
+    const nodes = shown.map((sp) => {
+      const live = sp.kind === 'error' ? 'group' : 'status';        // U1/U2 are status banners; E1's alert is spoken via the alert region
+      return el('div', { class: `glass-thick banner banner--${sp.kind}`, role: live, 'aria-label': sp.title, dataset: { id: sp.id }, 'data-testid': sp.kind === 'error' ? 'banner-error' : 'banner' },
+        icon(ICONS[sp.kind === 'error' ? 'error' : sp.kind === 'warning' ? 'warning' : 'info'], `glyph glyph--${sp.kind === 'error' ? 'danger' : sp.kind}`),
+        el('div', { class: 'banner__text' }, el('p', { class: 'banner__title', text: sp.title }), el('p', { class: 'banner__body', id: `${sp.id}-body`, text: sp.body })),
+        el('div', { class: 'btn-row banner__actions' }, ...sp.actions));
+    });
+    const extra = bannerSpecs.length - MAX_BANNERS;
+    if (extra > 0) {
+      const more = btn(bannersExpanded ? 'Show fewer' : `${extra} more`, 'btn--tertiary banner-more', () => { bannersExpanded = !bannersExpanded; renderBanners(); }, 'banners-more');
+      more.setAttribute('aria-expanded', String(bannersExpanded));
+      if (!bannersExpanded) more.setAttribute('aria-label', `${extra} more messages`);
+      nodes.push(more);
+    }
+    banners.replaceChildren(...nodes);
+    if (focusId) return banners.querySelector(`[data-id="${focusId}"]`);
+    if (hadFocus && !banners.contains(document.activeElement)) h1.focus();   // rule 0.2.5
+    return null;
+  }
   function clearBanner(id) {
-    const b = banners.firstElementChild;
-    if (!b || (id && b.dataset.id !== id)) return;
-    const hadFocus = b.contains(document.activeElement);
-    b.remove();
-    if (hadFocus) h1.focus();   // rule 0.2.5: never let focus drop to <body>
+    if (!bannerSpecs.some((b) => b.id === id)) return;
+    bannerSpecs = bannerSpecs.filter((b) => b.id !== id);
+    renderBanners();
   }
   function showBanner({ id, kind, title, body, actions = [], focusIndex = -1, alert = true }) {
-    const prev = banners.firstElementChild; const hadFocus = prev && prev.contains(document.activeElement);
-    const node = el('div', { class: `glass-thick banner banner--${kind}`, role: 'group', 'aria-label': title, dataset: { id }, 'data-testid': kind === 'error' ? 'banner-error' : 'banner' },
-      icon(ICONS[kind === 'error' ? 'error' : kind === 'warning' ? 'warning' : 'info'], `glyph glyph--${kind === 'error' ? 'danger' : kind}`),
-      el('div', { class: 'banner__text' }, el('p', { class: 'banner__title', text: title }), el('p', { class: 'banner__body', id: `${id}-body`, text: body })),
-      el('div', { class: 'btn-row banner__actions' }, ...actions));
-    banners.replaceChildren(node);
+    const hadFocus = banners.contains(document.activeElement);
+    bannerSpecs = [{ id, kind, title, body, actions }, ...bannerSpecs.filter((b) => b.id !== id)];
+    const node = renderBanners(id);
+    if (!node) return null;
     if (focusIndex >= 0) {
       const target = $$('button, a', node)[focusIndex];
       if (target) { target.focus(); if (alert) alertAfterFocus(`${title}. ${body}`); }
     } else {
-      if (hadFocus) h1.focus();
-      if (alert) announce(`${title}. ${body}`, 'alert');
+      if (hadFocus && !banners.contains(document.activeElement)) h1.focus();
+      if (alert) announce(`${title}. ${body}`, 'status');
     }
     return node;
   }
@@ -195,10 +217,10 @@ function boot() {
       id: 'e1', kind: 'error', title: S.errors.E1.title, body: (still ? `${S.e1Still} ` : '') + S.errors.E1.body, focusIndex: 0,
       actions: [btn('Try again', 'btn--primary', retryEngine, 'e1-retry'), btn('Details', 'btn--tertiary', toggleE1Details, 'e1-details'), resetLink(still ? 'btn--secondary' : 'btn--tertiary')],
     });
-    $('#e1-details', node).setAttribute('aria-expanded', 'false');
+    if (node) { $('#e1-details', node).setAttribute('aria-expanded', 'false'); $('#e1-retry', node).setAttribute('data-testid', 'e1-retry'); }
   }
   function toggleE1Details() {
-    const b = $('#e1-details'); const node = banners.firstElementChild;
+    const b = $('#e1-details'); const node = $('.banner[data-id="e1"]', banners);
     let box = $('.details-box', node);
     if (box) { box.remove(); b.setAttribute('aria-expanded', 'false'); return; }
     box = detailsBox('E1');
@@ -219,8 +241,9 @@ function boot() {
     if (e1Fails >= 2) showE1Quiet();
   }
   function showE1Quiet() {
-    const node = banners.firstElementChild; if (!node || node.dataset.id !== 'e1') return;
-    $('.banner__body', node).textContent = `${S.e1Still} ${S.errors.E1.body}`;
+    const sp = bannerSpecs.find((b) => b.id === 'e1'); if (!sp) return;
+    sp.body = `${S.e1Still} ${S.errors.E1.body}`;
+    const node = $('.banner[data-id="e1"]', banners); if (node) $('.banner__body', node).textContent = sp.body;
   }
 
   // ---- working tray ---------------------------------------------------------------------------
@@ -321,6 +344,7 @@ function boot() {
   function onVisionError(j, e) {
     const code = e && e.code;
     if (code === 'CANCELLED') return;
+    if (code === 'E_NO_PIXELS') { clearTimeout(tW1b); clearTimeout(tW3); trayError(j, 'F5'); return; }   // D-009 C1b: F5 "No colors found", in the tray
     if (code === 'E1') {
       j.waitingE1 = true; updateTray();
       $('#tray-skeletons').hidden = false;
@@ -350,7 +374,7 @@ function boot() {
   }
   $('#tray-retry').addEventListener('click', () => {
     if (!job) return;
-    if (job.error === 'E3b') { cancelJob(true); setTimeout(openPicker, 0); return; }
+    if (job.error === 'E3b' || job.error === 'F5') { cancelJob(true); setTimeout(openPicker, 0); return; }
     const j = job; j.token = ++tokenCounter; j.retried = false; j.retrying = false; j.started = performance.now();
     trayWorking(); run(j);
   });
@@ -373,7 +397,8 @@ function boot() {
     job = null;
     paintResult(res, stageUrls.make(quantBlob));
     showStage('result');
-    resultTitle.focus();            // D1: the heading carries the count; no separate announcement
+    cancelAnnouncements();          // D-010 F2: nothing from earlier stages may speak after this
+    resultTitle.focus();            // D1: the heading carries the count and is the only announcement of the result
     saveResult(res);
   }
 
@@ -414,8 +439,8 @@ function boot() {
     savedStrip.hidden = true;
     await library.refresh();
     const fast = performance.now() - r.shownAt < 1000;
-    toast(S.savedToast);
-    announce(fast ? S.merged(r.colors.length) : S.savedPlain, 'status');
+    toast(S.savedToast);                                   // visible text; spoken only when the save was slow (D-010 F2)
+    if (!fast) announce(S.savedPlain, 'status');
     if (!persistAsked) {
       persistAsked = true;
       try { if ((await dbApi.getSetting('persistGranted')) === undefined) await dbApi.requestPersist(); } catch { /* not critical */ }
@@ -494,7 +519,7 @@ function boot() {
   window.__appReady = true;
   (async () => {
     dbMod.openDb({ onBlocked, onVersionChange, onClose: () => {} })
-      .then(() => { if (banners.firstElementChild && banners.firstElementChild.dataset.id === 'u1') clearBanner('u1'); })
+      .then(() => clearBanner('u1'))
       .catch(() => {});
     try {
       const [k, fmt, seen] = await Promise.all([dbApi.getSetting('k'), dbApi.getSetting('colorFormat'), dbApi.getSetting('engineSeen')]);

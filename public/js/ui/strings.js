@@ -36,6 +36,7 @@ export const S = {
     E2: { title: 'That took too long', body: 'Try again, or use a smaller photo.', retry: 'Try again' },
     E3: { title: 'This photo is too big to analyze', body: "We'll try again at a lower resolution." },
     E3b: { title: 'Still too big for this browser', body: 'Try a smaller photo.', retry: 'Choose another photo' },
+    F5: { title: 'No colors found', body: 'That photo has no visible colors. Try a different one.', retry: 'Choose another photo' },
     E4: { title: 'Something went wrong', body: 'Try again, or use a different photo.', retry: 'Try again' },
   },
   e1Still: 'Still not working? Reset app data may help.',

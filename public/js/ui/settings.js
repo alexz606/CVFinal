@@ -91,10 +91,11 @@ export function createSettings({ db, state, onFormatChange, onImported, showS1 }
       const res = await db.importLibrary(file);
       await onImported();
       const added = Math.max(0, state.countEntries() - before);
-      const already = Math.max(0, res.photos - added);
       ioLine.hidden = true;
       const skipped = res.skipped || 0;
-      const text = `Added ${plural(added, 'photo')} to your library.${already ? ` ${already} ${already === 1 ? 'was' : 'were'} already here.` : ''}${skipped ? ` ${skipped} ${skipped === 1 ? 'was' : 'were'} skipped.` : ''}`;
+      const text = skipped
+        ? `${added ? `Added ${plural(added, 'photo')}.` : 'Nothing was added.'} ${skipped} skipped because ${skipped === 1 ? "it couldn't" : "they couldn't"} be read.`
+        : `Added ${plural(added, 'photo')} to your library.`;
       $('#io-note-text').textContent = text; ioNote.hidden = false;
       announce(text, 'status');
     } catch (e) {
