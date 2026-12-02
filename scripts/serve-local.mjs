@@ -211,19 +211,26 @@ async function handle(req, res, ctx) {
   if (pathname.includes('\0')) return send(res, 400, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Bad Request');
 
   const file = await resolveFile(ctx.root, pathname);
-  if (!file) return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
+  if (file) return sendFile(req, res, ctx, file, 200, pathname);
 
+  // Netlify serves public/404.html for unknown paths, with status 404 and the rules for that file.
+  const notFound = await isFile(path.join(ctx.root, '404.html'));
+  if (notFound) return sendFile(req, res, ctx, notFound, 404, '/404.html');
+  return send(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }, 'Not Found');
+}
+
+// Serves one file with the Netlify default headers, then the netlify.toml rules for the served path.
+async function sendFile(req, res, ctx, file, status, rulePath) {
   const size = (await stat(file)).size;
-  // Netlify default first, then the netlify.toml rules override per header name.
   const headers = new Map([
     ['content-type', { name: 'Content-Type', value: contentTypeFor(file) }],
     ['cache-control', { name: 'Cache-Control', value: DEFAULT_CACHE_CONTROL }],
-    ...headersForPath(ctx.rules, pathname),
+    ...headersForPath(ctx.rules, rulePath),
   ]);
   const out = { 'Content-Length': String(size) };
   for (const { name, value } of headers.values()) out[name] = value;
 
-  res.writeHead(200, out);
+  res.writeHead(status, out);
   if (req.method === 'HEAD') return res.end();
   createReadStream(file).pipe(res);
 }

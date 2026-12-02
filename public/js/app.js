@@ -139,10 +139,14 @@ function boot() {
     const text = validationText[code];
     addError.replaceChildren(icon(ICONS.error, 'glyph glyph--danger'), el('span', { text }));
     addError.hidden = false; addPanel.classList.add('has-error');
+    if (mode === 'result') { addPanel.hidden = false; addPanel.classList.add('is-compact'); }   // the panel is hidden behind a result: show it compactly
     $('#add-btn').focus();
     alertAfterFocus(text);
   }
-  function clearAddError() { addError.hidden = true; addError.replaceChildren(); addPanel.classList.remove('has-error'); }
+  function clearAddError() {
+    addError.hidden = true; addError.replaceChildren(); addPanel.classList.remove('has-error');
+    if (mode === 'result') { addPanel.hidden = true; addPanel.classList.remove('is-compact'); }
+  }
 
   // ---- photo intake --------------------------------------------------------------------------------
   function addFiles(files) {

@@ -126,8 +126,8 @@ Netlify's compression of the 10.96 MB `opencv.js` is not verified yet. Check it 
   checks it. The local server does not compress.
 - **Deploy previews start with an empty library**, because each preview is its own origin. Production and
   the local server have their own libraries too.
-- The local server does not emulate Netlify's custom 404 page, so `/does-not-exist` returns a plain 404
-  locally. `/404.html` itself is served with its page CSP once the file exists.
+- The local server serves `public/404.html` with status 404 for unknown paths, as Netlify does (the
+  exact Netlify behavior is UNVERIFIED until deploy). Without that file it returns a plain 404.
 - Firefox and Safari behavior of the worker CSP and the camera permission is not tested yet.
 
 ## Project layout
