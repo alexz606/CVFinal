@@ -97,7 +97,8 @@ const ms = (v) => v.toFixed(1);
     const r = extractPalette(cv, new ImageData(d, 3, 2), { k: 6 });
     log.push(`T4 tiny 3x2: ${fmt(r)} k=${r.stats.k} blurred=${r.stats.blurred}`);
     const s = r.palette.reduce((a, p) => a + p.share, 0);
-    check(Math.abs(s - 1) < 1e-9 && r.palette[0].share >= 0.49 && r.quantized.width === 3, `T4 tiny image works, shares sum to 1`);
+    check(Math.abs(s - 1) < 1e-9 && r.palette.length === 2 && r.palette.every((p) => Math.abs(p.share - 0.5) < 1e-9) && r.quantized.width === 3,
+      `T4 tiny image: K capped at 2 distinct colours, shares 50/50`);
   }
 
   // ---- T5 all transparent → clean error, no leak -----------------------------------------------------

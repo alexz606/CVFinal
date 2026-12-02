@@ -20,8 +20,7 @@ Where the pages are linked from the app: see `docs/design/flow-and-states.md` §
 
 ## Page 1 — How it works (`how-it-works.html`)
 
-Word count of the body below (headings included): about 360. UNVERIFIED until counted by Tess with `wc -w` on the
-final HTML text; this spec file was checked with `wc` (see handoff).
+Word count of the copy below, headings included: 376 (`wc -w`), inside the 250–400 target.
 
 ### Copy
 

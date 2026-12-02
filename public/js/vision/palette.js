@@ -82,16 +82,21 @@
       // --- 3. samples N×3 CV_32F, transparent pixels skipped --------------------------------------------
       const n = small.rows * small.cols;
       let count = 0;
+      const distinct = new Set();   // distinct opaque colours, counted only up to k (caps K: no duplicate centers)
       {
-        const a = small.data;
-        for (let i = 0; i < n; i++) if (a[i * 4 + 3] >= ALPHA_MIN) count++;
+        const a = small.data, c = smallRgb.data;
+        for (let i = 0; i < n; i++) {
+          if (a[i * 4 + 3] < ALPHA_MIN) continue;
+          count++;
+          if (distinct.size <= k) distinct.add((c[i * 3] << 16) | (c[i * 3 + 1] << 8) | c[i * 3 + 2]);
+        }
       }
       if (count === 0) {
         const err = new Error('extractPalette: the image has no opaque pixels');
         err.code = 'E_NO_PIXELS';
         throw err;
       }
-      const K = Math.min(k, count);
+      const K = Math.min(k, distinct.size);
       const samples = track(new cv.Mat(count, 3, cv.CV_32F));                   // CV_32F, count×3
       const labels = track(new cv.Mat());                                       // → CV_32S, count×1
       const centers = track(new cv.Mat());                                      // → CV_32F, K×3

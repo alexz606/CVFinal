@@ -85,6 +85,8 @@ function openRaw(name, version, { onBlocked, onVersionChange, onClose } = {}) {
  * Open (or return) the library connection. `onBlocked(DbError U1)` fires when another tab keeps an
  * older version open; the promise stays pending and resolves when that tab closes.
  * `onVersionChange(DbError U2)` fires when this connection had to close for a newer version.
+ * NOTE: handlers are taken from the FIRST caller only; later calls reuse the shared connection and
+ * its handlers. Register them once, at app start.
  * Options `name` / `version` exist for tests (migration fixtures); a custom name returns a private,
  * uncached connection.
  */
@@ -102,6 +104,8 @@ export function openDb({ onBlocked, onVersionChange, onClose, name = DB_NAME, ve
 /** Close the shared connection (also used before reset). */
 export function closeDb() {
   if (current) { current.db.close(); current = null; }
+  // A connection still being opened closes as soon as it arrives (it would block deleteDatabase).
+  if (opening) opening.then((db) => { db.close(); if (current && current.db === db) current = null; }, () => {});
 }
 
 const getDb = () => openDb(handlers);
@@ -197,7 +201,7 @@ export function getEntry(id) {
   });
 }
 
-/** Delete photo + palette + history record together. Resolves true if the photo existed. */
+/** Delete photo + palette together and append a 'delete' history record, all in one transaction. Resolves true if the photo existed. */
 export function deleteEntry(id) {
   return run('readwrite', ['photos', 'palettes', 'history'], (tx, set) => {
     const photos = tx.objectStore('photos');
@@ -295,7 +299,14 @@ export async function importLibrary(blob) {
     const ps = tx.objectStore('photos');
     photos.forEach((p) => ps.put(p));
     const pl = tx.objectStore('palettes');
-    doc.palettes.forEach((p) => pl.put(p));
+    // The photoId index is unique: drop a palette with another id for the same photo, then put.
+    doc.palettes.forEach((p) => {
+      pl.index('photoId').getKey(p.photoId).onsuccess = (e) => {
+        const key = e.target.result;
+        if (key !== undefined && key !== p.id) pl.delete(key);
+        pl.put(p);
+      };
+    });
     const st = tx.objectStore('settings');
     settings.forEach((s) => st.put(s));
     tx.objectStore('history').add({ at: Date.now(), type: 'import', photoId: null });
@@ -310,7 +321,8 @@ export async function importLibrary(blob) {
  * other tabs still hold connections (they get versionchange and should close; the delete finishes
  * then). Resolves when the delete succeeded. The caller reloads the page afterwards.
  */
-export function resetAppData({ onBlocked } = {}) {
+export async function resetAppData({ onBlocked } = {}) {
+  if (opening) await opening.catch(() => {});
   closeDb();
   return new Promise((resolve, reject) => {
     let req;
