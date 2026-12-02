@@ -158,3 +158,20 @@ under reduced motion, dialog scroll at 320 px) go to Sable after her first pass.
   with the reason in `aria-describedby` (meets Sable's spec and Noor's A9).
 - M3 (Milo): accepted. The H1 engine line is hidden once ready, with no "ready" announcement. Tests read `data-state`.
 - M4 (Milo): accepted. Details show only the code, a timestamp and the app name: no file names, paths or stacks.
+
+## D-010 — Batch 4 findings: fix round (2026-12-02)
+- F2 (Noor): accepted. When the save finishes within 1 s of the result, the focused heading "Your palette, N colors"
+  is the only announcement, and the merged status is dropped. "Saved to your library" is shown as visible text, and
+  announced only if the save finishes more than 1 s later. A failed save is announced (D5). Any status still queued
+  from earlier stages ("Building your palette…") is cancelled once focus moves to the heading.
+- F10 (Vera): add a static `public/404.html` (Milo: no scripts, links home, uses `tokens.css` and `app.css`). It carries
+  the page policy as `<meta http-equiv="Content-Security-Policy">`, without `frame-ancestors`, which meta does not
+  support. A 404 served for any missing path is then covered even though Netlify picks headers by request path. Kit
+  adds `/404.html` to the page-CSP header paths and to `validate-netlify.py`. UNVERIFIED until the first deploy:
+  whether Netlify's 404 response gets header rules from the request path.
+- F6 (Noor) and V1–V4, V9, V6 (Sable): Milo applies Sable's exact recipes in `app.css`. V6 is done too: no plain
+  outline on `[tabindex="-1"]` headings.
+- F7 (Noor): the spec follows the build. Camera-denied focuses the dialog title (Wren updates the spec).
+- Import (Vera F8/F9, Quinn): the stricter `importLibrary` is accepted. `TOO_LARGE` gets its own copy, "That file is too
+  large to import." Wren adds it to the copy deck, and Milo shows "skipped" counts if above 0.
+- Share percentages (Iris): the UI uses `sharePercents()` (largest remainder), so the numbers always total 100 %.

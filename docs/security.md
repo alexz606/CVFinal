@@ -58,7 +58,7 @@ Working pattern (verified, `tests/fixtures/csp-probe/worker-wasm.js`):
 importScripts('/vendor/opencv/4.13.0/opencv.js');
 if (!self.cv.Mat) await new Promise((r) => self.cv.then(() => r()));   // resolve with undefined, never with cv
 ```
-`docs/01-opencv-js-functions.md` section 2 and the `wasm-loading-and-readiness` skill need this correction.
+`docs/01-opencv-js-functions.md` section 2 and the `wasm-loading-and-readiness` skill were corrected by Sage (task 3d, decision D-002).
 
 ## 4. Review checklist to run at the Deploy gate
 - Network: zero off-origin requests; none during extract/save (`performance.getEntriesByType('resource')`).
