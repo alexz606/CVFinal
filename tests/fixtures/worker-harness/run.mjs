@@ -18,6 +18,8 @@ const ROOT = path.resolve(HERE, '../../..');
 const PUBLIC = path.join(ROOT, 'public');
 const IMAGES = path.join(ROOT, 'tests/fixtures/images');
 const OPENCV = '/vendor/opencv/4.13.0/opencv.js';
+// Worker CSP exactly as decided in D-003 (docs/security.md §2); every *worker.js response gets it.
+const WORKER_CSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-src 'self' data:; object-src 'none'; base-uri 'none'";
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
 
@@ -42,7 +44,9 @@ const server = http.createServer(async (req, res) => {
   if (!file || !(file.startsWith(ROOT))) return res.writeHead(404).end('not found');
   try {
     const body = await fs.readFile(file);
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' }).end(body);
+    const headers = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
+    if (/worker\.js$/.test(p)) headers['Content-Security-Policy'] = WORKER_CSP;     // D-003, docs/security.md
+    res.writeHead(200, headers).end(body);
   } catch { res.writeHead(404).end('not found'); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));

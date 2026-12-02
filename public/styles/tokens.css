@@ -278,6 +278,7 @@ body {
    Text on it: --ink or --ink-2 only. */
 .glass {
   color: var(--ink);
+  background: rgb(var(--glass-tint) / var(--glass-alpha));      /* fallback if min() in the layered form is unsupported */
   background:
     linear-gradient(rgb(var(--palette-tint) / min(var(--palette-tint-alpha), var(--palette-tint-max))),
                     rgb(var(--palette-tint) / min(var(--palette-tint-alpha), var(--palette-tint-max)))),

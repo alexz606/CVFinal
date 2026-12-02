@@ -3,7 +3,9 @@
  *   const vision = createVisionClient({ workerUrl: 'worker.js', readyTimeoutMs: 30000, jobTimeoutMs: 20000 });
  *   const off = vision.onStatus(({ state }) => ...);        // 'loading' | 'ready' | 'failed'; called at once too
  *   await vision.ready;                                      // optional: extract() queues until ready
- *   const { palette, quantized, timings } = await vision.extract(bitmap, { k: 6 });
+ *   const job = vision.extract(bitmap, { k: 6, onProgress: (stage) => ... }); // stage 'prepare'|'cluster'|'finish'
+ *   vision.cancel(job.id);                                   // optional (D-005): rejects with code 'CANCELLED'
+ *   const { palette, quantized, timings } = await job;
  *
  * - One classic worker at a time; jobs are queued and sent one by one (the OpenCV build is single-threaded),
  *   so the per-job watchdog measures processing time only, never queue time.
@@ -16,6 +18,11 @@
  *     E3          out of memory: worker respawned automatically (Wasm memory never shrinks); caller may retry
  *                 once with a smaller bitmap
  *     E_PIPELINE  the pipeline threw (bad input, OpenCV error)
+ *     CANCELLED   cancel(id) was called. The worker is NOT terminated: a running job finishes in the worker
+ *                 and its late result is dropped; the next job is sent after it, so the E2 watchdog still
+ *                 covers a cancelled job that hangs (D-005).
+ * - E3 is only reported (app.js retries once with smaller sizes, D-005); the worker is respawned because the
+ *   Wasm heap cannot shrink, and the retry simply queues until the new engine is ready (~0.45 s measured).
  * - quantized = { width, height, buffer: ArrayBuffer (RGBA), data: Uint8ClampedArray view of buffer }.
  */
 
@@ -176,6 +183,7 @@ export function createVisionClient({
 
   function settle(job, err, value) {
     clearTimeout(job.timer);
+    if (job.cancelled) return;                        // already rejected with CANCELLED; drop the late outcome
     if (err) job.reject(err); else job.resolve(value);
   }
 
@@ -201,13 +209,14 @@ export function createVisionClient({
     job.timer = setTimeout(() => {
       if (running !== job) return;
       running = null;
-      settle(job, new VisionError('E2', `Job exceeded ${jobTimeoutMs} ms; engine restarted`));
+      settle(job, new VisionError('E2', `Job exceeded ${jobTimeoutMs} ms; engine restarted`));   // no-op if cancelled
       respawn();                                      // terminate() is the only way to stop a stuck worker
     }, jobTimeoutMs);
   }
 
   function extract(bitmap, options = {}) {
-    return new Promise((resolve, reject) => {
+    const id = crypto.randomUUID();
+    const promise = new Promise((resolve, reject) => {
       if (disposed) { reject(new VisionError('E1', 'Vision client was terminated')); return; }
       if (state === 'failed') { reject(new VisionError('E1', (lastError && lastError.message) || 'Engine failed')); return; }
       if (typeof ImageBitmap === 'undefined' || !(bitmap instanceof ImageBitmap) || !(bitmap.width > 0)) {
@@ -216,12 +225,33 @@ export function createVisionClient({
       }
       const { onProgress, ...wire } = options || {};
       queue.push({
-        id: crypto.randomUUID(), bitmap, options: wire,
+        id, bitmap, options: wire, cancelled: false,
         onProgress: typeof onProgress === 'function' ? onProgress : null,
         resolve, reject, timer: 0, queuedAt: performance.now(),
       });
       pump();
     });
+    promise.id = id;
+    return promise;
+  }
+
+  /** Cancel a queued or running job by id (D-005). Returns true if a pending job was cancelled. */
+  function cancel(id) {
+    const qi = queue.findIndex((j) => j.id === id);
+    if (qi >= 0) {
+      const [job] = queue.splice(qi, 1);
+      try { job.bitmap && job.bitmap.close(); } catch { /* ignore */ }   // never sent; free it now
+      job.reject(new VisionError('CANCELLED', 'Job cancelled'));
+      job.cancelled = true;
+      return true;
+    }
+    if (running && running.id === id && !running.cancelled) {
+      running.reject(new VisionError('CANCELLED', 'Job cancelled'));
+      running.cancelled = true;                        // stays `running` until the worker answers or E2 fires
+      running.onProgress = null;
+      return true;
+    }
+    return false;
   }
 
   function onStatus(cb) {
@@ -255,6 +285,7 @@ export function createVisionClient({
     get ready() { return readyDeferred.promise; },
     get state() { return state; },
     extract,
+    cancel,
     onStatus,
     restart,
     terminate,

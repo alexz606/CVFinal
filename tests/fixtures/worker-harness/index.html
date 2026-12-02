@@ -64,7 +64,7 @@ try {
     settle(c.extract(bm, { k: [4, 3, 6][i], onProgress: (s) => stages.push(`${i}:${s}`) }))));
   check('T3 three concurrent submissions all resolve', three.every((x) => x.value),
     three.map((x) => x.value ? `${x.value.palette.length} colours ${f1(x.value.timings.total)} ms` : x.error.code).join(' | '));
-  check('T3 progress stages serialized', stages.join(',') === '0:decode,0:cluster,0:done,1:decode,1:cluster,1:done,2:decode,2:cluster,2:done', stages.join(','));
+  check('T3 progress stages serialized', stages.join(',') === '0:prepare,0:cluster,0:finish,1:prepare,1:cluster,1:finish,2:prepare,2:cluster,2:finish', stages.join(','));
   c.terminate();
 
   // ---- T4 heap flat over 20 real jobs (+ positive control that leaks 1 MiB/job) ----------------------------
@@ -153,6 +153,30 @@ try {
     cl.terminate();
     const dead = await settle(cl.extract(await bitmapOf('/fixtures/solid-gray.png')));
     check('T9 extract after terminate() rejects E1', dead.error?.code === 'E1');
+  }
+
+  // ---- T10 cancel(id) (D-005): queued, running, running-and-stuck; worker is never terminated by cancel -------
+  {
+    const cl = createVisionClient({ workerUrl: '/stub/worker.js', jobTimeoutMs: 1500 });
+    const st = states(cl);
+    await cl.ready;
+    const gray = () => bitmapOf('/fixtures/solid-gray.png');
+    // running normal job + queued job cancelled; a third job still works; no respawn
+    const j1 = cl.extract(await gray()); const j2 = cl.extract(await gray()); const j3 = cl.extract(await gray());
+    const c1 = cl.cancel(j1.id), c2 = cl.cancel(j2.id), again = cl.cancel(j1.id);
+    const [r1, r2, r3] = await Promise.all([settle(j1), settle(j2), settle(j3)]);
+    check('T10 cancel running + queued -> CANCELLED, next job ok, no respawn',
+      c1 && c2 && !again && r1.error?.code === 'CANCELLED' && r2.error?.code === 'CANCELLED' && r3.value && st.join('>') === 'loading>ready',
+      `j1 ${r1.error?.code} in ${f1(r1.ms)} ms, j2 ${r2.error?.code}, j3 ok in ${f1(r3.ms)} ms, states ${st.join('>')}`);
+    // cancelled job that hangs: rejected at once, watchdog still respawns, the next job then runs
+    const s1 = cl.extract(await gray(), { test: 'spin' });
+    const s2 = cl.extract(await gray());
+    cl.cancel(s1.id);
+    const [q1, q2] = await Promise.all([settle(s1), settle(s2)]);
+    check('T10 cancelled stuck job: CANCELLED at once, E2 watchdog still respawns, next job ok',
+      q1.error?.code === 'CANCELLED' && q1.ms < 100 && q2.value && st.join('>') === 'loading>ready>loading>ready',
+      `cancel ${f1(q1.ms)} ms; next job ${f1(q2.ms)} ms (1500 ms watchdog + reload); states ${st.join('>')}`);
+    cl.terminate();
   }
 
   window.__result = { ok: checks.every((x) => x.ok), log };
