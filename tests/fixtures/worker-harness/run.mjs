@@ -1,5 +1,5 @@
 // Worker runtime harness (contract C1). Serves public/ under several mounts and runs index.html in Chromium.
-//   node tests/fixtures/worker-harness/run.mjs
+//   node tests/fixtures/worker-harness/run.mjs [page.html]   (default index.html)
 // Mounts (worker.js resolves vendor/ and js/ relative to itself, so each mount is a different world):
 //   /real/*     public/ as deployed (real opencv.js + real js/vision/palette.js)
 //   /stub/*     public/, but js/vision/palette.js = stub-palette.js (fault injection with the real cv)
@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
+const PAGE = process.argv[2] || 'index.html';   // e.g. review-palette.html
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -59,7 +60,7 @@ try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.log(`[pageerror] ${e.message}`));
   page.on('console', (m) => console.log(`[console.${m.type()}] ${m.text()}`));
-  await page.goto(`${base}/index.html`);
+  await page.goto(`${base}/${PAGE}`);
   const result = await page.waitForFunction(() => window.__result, null, { timeout: 300000 }).then((h) => h.jsonValue());
   for (const line of result.log) console.log(line);
   ok = result.ok;
@@ -68,5 +69,5 @@ try {
   server.closeAllConnections();
   server.close();
 }
-console.log(ok ? 'PASS worker-harness' : 'FAIL worker-harness');
+console.log(ok ? `PASS worker-harness/${PAGE}` : `FAIL worker-harness/${PAGE}`);
 process.exit(ok ? 0 : 1);

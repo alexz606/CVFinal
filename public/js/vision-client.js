@@ -18,6 +18,8 @@
  *     E3          out of memory: worker respawned automatically (Wasm memory never shrinks); caller may retry
  *                 once with a smaller bitmap
  *     E_PIPELINE  the pipeline threw (bad input, OpenCV error)
+ *     E_BUSY      more than maxQueue (default 8) jobs are already waiting; nothing was queued (the bitmap is
+ *                 left to the caller). Send photos one at a time (F2, docs/security.md §5).
  *     CANCELLED   cancel(id) was called. The worker is NOT terminated: a running job finishes in the worker
  *                 and its late result is dropped; the next job is sent after it, so the E2 watchdog still
  *                 covers a cancelled job that hangs (D-005).
@@ -37,11 +39,17 @@ export class VisionError extends Error {
 
 const HEAP_RECYCLE_BYTES = 512 * 1024 * 1024;   // normal jobs stay at the 128 MiB start size (measured)
 
+// Job ids only match replies; they are not secrets. crypto.randomUUID needs a secure context (F6).
+let idCounter = 0;
+const newId = () => (globalThis.crypto && typeof crypto.randomUUID === 'function')
+  ? crypto.randomUUID() : `job-${Date.now().toString(36)}-${(++idCounter).toString(36)}`;
+
 export function createVisionClient({
   workerUrl = 'worker.js',
   readyTimeoutMs = 30000,
   jobTimeoutMs = 20000,
   heapRecycleBytes = HEAP_RECYCLE_BYTES,
+  maxQueue = 8,
 } = {}) {
   let worker = null;
   let state = 'loading';
@@ -162,9 +170,16 @@ export function createVisionClient({
         break;
       case 'result': {
         if (!running || msg.id !== running.id) return;
-        const q = msg.quantized;
-        const quantized = { width: q.width, height: q.height, buffer: q.buffer, data: new Uint8ClampedArray(q.buffer) };
         const job = running;
+        let quantized;
+        try {
+          const q = msg.quantized;
+          if (!(q.buffer instanceof ArrayBuffer) || q.buffer.byteLength !== q.width * q.height * 4) throw new Error('bad quantized image');
+          quantized = { width: q.width, height: q.height, buffer: q.buffer, data: new Uint8ClampedArray(q.buffer) };
+        } catch (e) {                                   // F4: malformed reply must not wait for the watchdog
+          finishJob(job, new VisionError('E_PIPELINE', `Malformed result from worker: ${e && e.message}`));
+          break;
+        }
         finishJob(job, null, true, { palette: msg.palette, quantized, timings: msg.timings });
         if (heapRecycleBytes && msg.timings && msg.timings.heapBytes > heapRecycleBytes) respawn();   // safety net
         break;
@@ -215,12 +230,16 @@ export function createVisionClient({
   }
 
   function extract(bitmap, options = {}) {
-    const id = crypto.randomUUID();
+    const id = newId();
     const promise = new Promise((resolve, reject) => {
       if (disposed) { reject(new VisionError('E1', 'Vision client was terminated')); return; }
       if (state === 'failed') { reject(new VisionError('E1', (lastError && lastError.message) || 'Engine failed')); return; }
       if (typeof ImageBitmap === 'undefined' || !(bitmap instanceof ImageBitmap) || !(bitmap.width > 0)) {
         reject(new VisionError('E_PIPELINE', 'extract() needs an open ImageBitmap'));
+        return;
+      }
+      if (queue.length >= maxQueue) {
+        reject(new VisionError('E_BUSY', `Too many photos waiting (${queue.length}); try again when one finishes`));
         return;
       }
       const { onProgress, ...wire } = options || {};

@@ -95,6 +95,9 @@
   --shadow-3: 0 16px 48px rgb(0 0 0 / .26);
 
   /* Swatches (content layer: solid, never glass) */
+  --badge-bg: var(--ink);               /* "Copied" badge: solid ink on bg-colored text, readable on any swatch */
+  --badge-ink: var(--bg);
+  --badge-ring: var(--bg);
   --swatch-min: 88px;
   --swatch-edge: inset 0 0 0 1px rgb(128 128 128 / .45);   /* keeps light swatches visible on light, dark on dark */
   --skeleton-a: rgb(120 120 128 / .14);
@@ -116,6 +119,7 @@
   --sheet-max: 640px;
   --grid-min: 160px;                    /* library card min width; 2 columns at 360px */
   --bar-h: 56px;
+  --bar-stack-h: 56px;                  /* height of the sticky top bar incl. wrapped nav row (108px < 720px, set below) */
   --hit: 44px;                          /* HIG 44x44; WCAG 2.2 AA minimum is 24x24 */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -130,6 +134,10 @@
   --lift: 2px;                          /* hover lift of swatches/cards */
   --press-scale: .96;
   --stagger: 30ms;                      /* per-swatch pop-in delay step */
+}
+
+@media (max-width: 719.98px) {
+  :root { --bar-stack-h: 108px; }       /* brand row 56 + nav row 44 + gap 8 */
 }
 
 /* ---- 2. Dark ------------------------------------------------------------ */
@@ -252,7 +260,12 @@
    Base + materials (shared recipes; components in app.css compose these)
    ========================================================================== */
 
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  /* WCAG 2.4.11 Focus Not Obscured: keyboard focus scrolls clear of the sticky top bar and the bottom edge. */
+  scroll-padding-top: calc(var(--bar-stack-h) + var(--space-2) + var(--safe-top) + var(--space-4));
+  scroll-padding-bottom: var(--space-6);
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -318,3 +331,110 @@ dialog::backdrop { background: var(--scrim); }
   .glass, .glass-thick, .surface { background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none;
     -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* ==========================================================================
+   Recipes owned here because they carry the fallbacks (forced colors, reduced motion, dialog scroll).
+   app.css composes these; it must not restyle their colors. No inline styles anywhere (CSP, D-003):
+   JS sets values with element.style.setProperty('--swatch', '#1d3557') etc. (CSSOM is allowed, style="" is not).
+   ========================================================================== */
+
+/* Color chip: any element that shows a palette color (swatch button, share-bar segment, library strip segment).
+   JS sets --swatch (hex) and --swatch-ink (Iris textColor) with style.setProperty. */
+.color-chip {
+  --swatch: #808080;
+  --swatch-ink: #000000;
+  background: var(--swatch);
+  color: var(--swatch-ink);
+  box-shadow: var(--swatch-edge);
+}
+@media (forced-colors: active) {
+  /* Keep the real color (the palette is the content) and add a system-colored edge. */
+  .color-chip { forced-color-adjust: none; box-shadow: none; border: 2px solid CanvasText; }
+  .color-chip:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
+}
+
+/* "Copied" badge (aria-hidden; the status region does the announcing). Placed top-end of the swatch. */
+.badge-copied {
+  display: inline-flex; align-items: center; gap: var(--space-1);
+  min-height: 24px; padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--badge-bg); color: var(--badge-ink);
+  font: var(--type-caption-strong);
+  box-shadow: 0 0 0 2px var(--badge-ring);
+}
+@media (forced-colors: active) {
+  .badge-copied { background: CanvasText; color: Canvas; box-shadow: none; outline: 2px solid Canvas; }
+}
+
+/* Looping motion: every loop has its own reduced-motion stop (the global rule only makes loops run once). */
+@keyframes cpe-pulse   { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes cpe-sweep   { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@keyframes cpe-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes cpe-spin    { to { transform: rotate(360deg); } }
+
+/* Progress bar (decorative, aria-hidden; the status text carries the meaning).
+   Stepped:        <div class="progress"><span class="progress__seg is-done"></span>...<span class="progress__seg is-current"></span>...</div>
+   Indeterminate:  <div class="progress progress--indeterminate"></div> */
+.progress { display: flex; gap: var(--space-1); height: 6px; }
+.progress__seg { flex: 1 1 0; border-radius: var(--radius-xs); background: var(--fill-strong); }
+.progress__seg.is-done, .progress__seg.is-current { background: var(--accent-fill); }
+.progress__seg.is-current { animation: cpe-pulse 1.2s ease-in-out infinite; }
+.progress--indeterminate {
+  display: block; position: relative; overflow: hidden;
+  background: var(--fill-strong); border-radius: var(--radius-pill);
+}
+.progress--indeterminate::after {
+  content: ""; position: absolute; inset: 0 auto 0 0; width: 40%;
+  background: var(--accent-fill); border-radius: inherit;
+  animation: cpe-sweep 1.4s ease-in-out infinite;
+}
+
+/* Skeleton placeholder (swatches, thumbnails, text lines). */
+.skeleton {
+  border-radius: var(--radius-md);
+  background: linear-gradient(90deg, var(--skeleton-a) 25%, var(--skeleton-b) 50%, var(--skeleton-a) 75%) 0 0 / 400% 100%;
+  animation: cpe-shimmer 1.4s linear infinite;
+}
+
+/* Spinner (inside a button or next to a text line; text is always present). */
+.spinner {
+  box-sizing: border-box; width: 20px; height: 20px; flex: none;
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor; border-radius: 50%;
+  animation: cpe-spin .8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress__seg.is-current { animation: none; }
+  .progress--indeterminate::after { animation: none; width: 100%; transform: none; } /* static, full-width solid bar */
+  .skeleton { animation: none; background: var(--skeleton-a); }
+  .spinner { animation: none; }
+}
+@media (forced-colors: active) {
+  .progress__seg, .progress--indeterminate { border: 1px solid CanvasText; }
+  .progress__seg.is-done, .progress__seg.is-current, .progress--indeterminate::after { forced-color-adjust: none; background: Highlight; }
+  .skeleton { animation: none; background: Canvas; border: 1px dashed GrayText; }
+}
+
+/* Dialogs scroll inside themselves (WCAG 1.4.10 Reflow; 400 % zoom = 320 x 256 CSS px): never taller than the
+   viewport, never wider, header and footer can stay reachable with the sticky helpers. */
+dialog.glass-thick, dialog.surface {
+  box-sizing: border-box;
+  padding: 0;
+  max-width: calc(100vw - var(--space-4));
+  max-height: calc(100vh - var(--space-4));
+  max-height: calc(100dvh - var(--space-4));
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.sheet-sticky-top, .sheet-sticky-bottom {
+  position: sticky; z-index: 1;
+  background: rgb(var(--glass-tint));    /* opaque so scrolled text never shows through the header or footer */
+}
+.sheet-sticky-top { top: 0; }
+.sheet-sticky-bottom { bottom: 0; }
+@media (forced-colors: active) {
+  .sheet-sticky-top, .sheet-sticky-bottom { background: Canvas; }
+}
+

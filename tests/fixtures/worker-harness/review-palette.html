@@ -1,0 +1,112 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>palette.js review checks</title>
+<script type="module">
+// Review of public/js/vision/palette.js through the real worker (docs/design/review-arlo-palette.md).
+// Run: node tests/fixtures/worker-harness/run.mjs review-palette.html
+import { createVisionClient } from '/real/js/vision-client.js';
+
+const log = []; const say = (s) => { log.push(s); console.log(s); };
+const checks = [];
+const check = (name, cond, detail = '') => { checks.push(!!cond); say(`${cond ? 'ok  ' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); };
+const f1 = (n) => n.toFixed(1);
+const MiB = (b) => (b / 1048576).toFixed(2);
+const brkOf = (msg) => +(/\[brk=(\d+)\]/.exec(msg) || [])[1];
+
+const fruits = await (await fetch('/real/samples/fruits.jpg')).blob();
+const fruitsBitmap = () => createImageBitmap(fruits);
+async function transparentBitmap(w = 400, h = 300) {
+  return createImageBitmap(new ImageData(w, h));                     // all pixels alpha 0
+}
+async function bigBitmap(side) {
+  const src = await createImageBitmap(fruits);
+  const c = new OffscreenCanvas(side, side);
+  c.getContext('2d').drawImage(src, 0, 0, side, side);
+  src.close();
+  return createImageBitmap(c);
+}
+async function settle(p) {
+  const t0 = performance.now();
+  try { return { value: await p, ms: performance.now() - t0 }; } catch (error) { return { error, ms: performance.now() - t0 }; }
+}
+
+try {
+  // ---- R1 error paths: 20 failing jobs each, heap top must stay flat -----------------------------------
+  async function failing(label, url, makeBitmap, expectCode) {
+    const cl = createVisionClient({ workerUrl: url });
+    await cl.ready;
+    const ok0 = await cl.extract(await fruitsBitmap(), { k: 6 }).catch((e) => e);   // warm-up (normal job)
+    const brks = [], codes = new Set(), msgs = new Set();
+    for (let i = 0; i < 20; i++) {
+      const r = await settle(cl.extract(await makeBitmap(), { k: 6 }));
+      codes.add(r.error?.code ?? 'resolved'); msgs.add(String(r.error?.message).replace(/ \[brk=\d+\]/, ''));
+      brks.push(brkOf(r.error?.message ?? ''));
+    }
+    cl.terminate();
+    const growth = brks[19] - brks[1];
+    check(`R1 ${label}: 20 failing jobs, heap top flat`, codes.size === 1 && codes.has(expectCode) && growth === 0,
+      `code ${[...codes]}; "${[...msgs][0]}"; brk after warm-up ${MiB(ok0?.timings?.brk ?? 0)} MiB, fail#1 ${MiB(brks[0])} → fail#2 ${MiB(brks[1])} → fail#20 ${MiB(brks[19])} MiB (growth #2→#20 ${growth} B)`);
+    return growth;
+  }
+  await failing('E_NO_PIXELS (fully transparent 400x300)', '/real/leak-worker.js', transparentBitmap, 'E_PIPELINE');
+  await failing('throw inside cv.kmeans (fruits)', '/real/leak-worker.js?fault=kmeans', fruitsBitmap, 'E_PIPELINE');
+  await failing('throw at Lab2RGB after k-means (fruits)', '/real/leak-worker.js?fault=lab2rgb', fruitsBitmap, 'E_PIPELINE');
+  // positive control on the same metric: leaking 1 MiB per failing job must show
+  {
+    const cl = createVisionClient({ workerUrl: '/real/leak-worker.js?leak=1&fault=kmeans' });
+    await cl.ready;
+    const brks = [];
+    for (let i = 0; i < 20; i++) brks.push(brkOf((await settle(cl.extract(await fruitsBitmap()))).error?.message ?? ''));
+    cl.terminate();
+    check('R1 positive control: 1 MiB leak per failing job is visible', brks[19] - brks[1] >= 15 * 1048576, `growth ${MiB(brks[19] - brks[1])} MiB`);
+  }
+
+  // ---- R2 build facts + determinism (D-004 R1 seed) ------------------------------------------------------
+  {
+    const runs = [];
+    for (let i = 0; i < 2; i++) {
+      const cl = createVisionClient({ workerUrl: '/real/leak-worker.js' });
+      const r = await cl.extract(await fruitsBitmap(), { k: 6 });
+      const r2 = await cl.extract(await fruitsBitmap(), { k: 6 });
+      runs.push({ info: r.timings.info, a: r.palette.map((p) => p.hex + ':' + p.share.toFixed(4)).join(' '), b: r2.palette.map((p) => p.hex + ':' + p.share.toFixed(4)).join(' ') });
+      cl.terminate();
+    }
+    say(`info: ${JSON.stringify(runs[0].info)}`);
+    check('R2 same photo → same palette (same worker and fresh worker)', runs[0].a === runs[0].b && runs[0].a === runs[1].a, runs[0].a);
+    const cl = createVisionClient({ workerUrl: '/real/worker.js' });
+    const n1 = await cl.extract(await fruitsBitmap(), { k: 6, seed: null });
+    const n2 = await cl.extract(await fruitsBitmap(), { k: 6, seed: null });
+    cl.terminate();
+    say(`info: seed:null twice → ${n1.palette.map((p) => p.hex).join(' ') === n2.palette.map((p) => p.hex).join(' ') ? 'identical' : 'different'} palettes`);
+  }
+
+  // ---- R3 worst case under the worker clamps: 4096² input, resultMaxSide 2048, maxSide 1024 ------------------
+  // Timing frontier (data, not pass/fail): which (maxSide, k) fit inside the 20 s watchdog?
+  for (const [maxSide, k] of [[1024, 6], [1024, 10], [1024, 32], [512, 10], [512, 32], [256, 32]]) {
+    const cl = createVisionClient({ workerUrl: '/real/leak-worker.js' });
+    await cl.ready;
+    const r = await settle(cl.extract(await bigBitmap(4096), { k, maxSide, resultMaxSide: 2048 }));
+    const v = r.value;
+    const sum = v ? v.palette.reduce((s, p) => s + p.share, 0) : 0;
+    const valid = v && v.palette.every((p) => /^#[0-9a-f]{6}$/.test(p.hex) && p.lab.every(Number.isFinite)) && Math.abs(sum - 1) < 1e-6 &&
+      v.quantized.width === 2048 && v.quantized.data.length === 2048 * 2048 * 4;
+    const t = v?.timings || {};
+    if (v) check(`R3 4096² input, maxSide ${maxSide}, resultMaxSide 2048, k=${k}: valid output after heap growth`, valid,
+      `${v.palette.length} colours; worker ${f1(t.total)} ms (decode ${f1(t.decode)}, prepare ${f1(t.prepare)}, kmeans ${f1(t.kmeans)}, quantize ${f1(t.quantize)}); ` +
+      `wasm heap ${MiB(t.heapBytes)} MiB, brk ${MiB(t.brk)} MiB`);
+    else say(`info: R3 maxSide ${maxSide}, k=${k}: ${r.error.code} after ${f1(r.ms)} ms (${r.error.message})`);
+    cl.terminate();
+  }
+  // default sizes on the same 4096² input (what the app normally sends after the worker's decode cap)
+  {
+    const cl = createVisionClient({ workerUrl: '/real/leak-worker.js' });
+    const r = await cl.extract(await bigBitmap(4096), { k: 6 });
+    say(`info: 4096² input, defaults (maxSide 256, resultMaxSide 512): worker ${f1(r.timings.total)} ms (decode ${f1(r.timings.decode)}), heap ${MiB(r.timings.heapBytes)} MiB, brk ${MiB(r.timings.brk)} MiB`);
+    cl.terminate();
+  }
+
+  window.__result = { ok: checks.every(Boolean), log };
+} catch (err) {
+  window.__result = { ok: false, log: [...log, `exception: ${err && err.stack || err}`] };
+}
+</script>

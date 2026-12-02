@@ -35,7 +35,8 @@ const PALETTE_URL = 'js/vision/palette.js';
 const HEAP_MAX_BYTES = 1073741824;        // opencv.js 4.13.0: 128 MiB initial, grows to 1 GiB max
 const DECODE_FACTOR = 2;                  // decode at most 2x the result size; palette.js does the final INTER_AREA
 const DECODE_MAX_SIDE = 4096;             // hard cap: bounds every allocation in a job (peak heap ~200 MB measured worst case)
-const MAX_SIDE_LIMIT = 1024;              // options.maxSide clamp (k-means sample image)
+const MAX_SIDE_LIMIT = 512;               // options.maxSide clamp (k-means samples). 1024 with K=32 ran past the 20 s watchdog (measured)
+const K_LIMIT = 16;                       // options.k clamp; the app uses 3-10 (D-005)
 const RESULT_MAX_SIDE_LIMIT = 2048;       // options.resultMaxSide clamp (quantized image)
 
 const T0 = performance.now();
@@ -150,7 +151,7 @@ async function runExtract(msg) {
     growBefore = growFailures;
     const o = msg.options || {};
     const options = Object.assign({}, o, {
-      k: num(o.k, 1, 32, 6),
+      k: num(o.k, 1, K_LIMIT, 6),
       maxSide: num(o.maxSide, 8, MAX_SIDE_LIMIT, 256),
       resultMaxSide: num(o.resultMaxSide, 8, RESULT_MAX_SIDE_LIMIT, 512),
     });

@@ -119,3 +119,24 @@ Decision: accept all of Noor's High and Medium items. A6: no inline scripts are 
 the boot-failure fallback, Settings, Resources and the E1/U1 banners; `<noscript>` text has no reset link. A4: two
 plain sample buttons, no menu. Sable items (forced-colors swatches, toast placement, error contrast, static progress bar
 under reduced motion, dialog scroll at 320 px) go to Sable after her first pass.
+
+## D-008 — Worker limits, extras, reset navigation, headers (2026-12-02)
+- A1 (Arlo): accepted into C1. The worker clamps `maxSide ≤ 1024` and `resultMaxSide ≤ 2048`, decodes at no more than 2×
+  the requested size with a hard 4096 px long side, and the client recycles the worker after any job that leaves the
+  heap above 512 MiB. Evidence: a single allocation needing heap growth past 1 GiB killed the whole tab in Chromium
+  (16500×16500), with no catchable error. `app.js` also caps the decoded bitmap at a 2048 px long side.
+- A2 (Arlo): accepted. `ready.version`, `timings {wait, decode, extract, total, heapBytes}`, `quantized.data`, the
+  `.id` on the `extract()` promise, `onStatus` firing at once and returning an unsubscribe function, and code
+  `CANCELLED` are all part of C1.
+- V1 (Wren): accepted. Every reset entry point navigates to `reset.html` in the same tab. To protect unsaved work,
+  `app.js` adds a `beforeunload` guard only while a job is running or an unsaved result (D5) exists.
+- V2 (Wren): accepted. After a delete, focus goes to "Undo delete"; Noor's A3 fix 2 called this defensible.
+- V3 (Wren): accepted. Resources lists every file in `docs/` and `docs/design/` as of the build, including
+  `decisions.md`, `security.md`, `visual-spec.md` and review files. Milo checks the list against `ls` before handing off.
+- Boot guard: accepted. `public/js/boot-guard.js` is a classic external script (no inline code, per D-003). Milo owns it.
+- K1 (Kit): keep the trailing-slash variants in the page-CSP path list. They are harmless and cover how Netlify serves
+  pretty URLs. UNVERIFIED until the deploy.
+- K2 (Kit): yes. Revalidation on `/*.html`, `/worker.js`, `/js/*`, `/styles/*` and `/samples/*` is docs/README decision 8.
+  Immutable caching stays only on the versioned vendor path.
+- Sable's token changes are accepted: dark glass alpha .84, dark `--ink-2` #d1d1d6, light `--ink-2` #34343a, focus
+  #004aa8, swatch min 88 px. Evidence: 303 rendered-pixel checks, 0 failures.

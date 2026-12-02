@@ -4,6 +4,12 @@ Owner: Sable (`ui-designer-apple-liquid-glass`). Implements D-001 C6 screens. To
 (this document explains them; if the two disagree, `tokens.css` wins and this file gets fixed). Components are built by
 Milo in `public/styles/app.css` using only these tokens. Copy is Wren's (C5); strings below in [brackets] are placeholders.
 
+**No inline styles (D-003).** The page CSP forbids `style=""` and inline `<style>`. Nothing in this spec needs them: every look is a class from
+`tokens.css`/`app.css`, and per-item values (swatch color, label color, share, stagger index, palette tint) are CSS custom properties that JS sets with
+`element.style.setProperty('--swatch', '#1d3557')`. Verified in Chromium under `style-src 'self'` (no `unsafe-inline`): `style.setProperty`, `style.color = ...` and
+`style.cssText = ...` are applied; `setAttribute('style', ...)` and markup `style=""` are blocked. For Milo: use `setProperty` only, never `setAttribute('style')`, `innerHTML` with `style=`, or `<style>` injection.
+Custom properties in use: `--swatch`, `--swatch-ink` (`.color-chip`), `--share` (flex-grow of strip/bar segments), `--i` (stagger index), `--palette-tint`, `--palette-tint-alpha` (tray).
+
 Sources: Apple HIG Materials, Color, Dark Mode, Typography, Motion, Accessibility (notes in
 `knowledge/ui-designer-apple-liquid-glass/docs/`); MDN `backdrop-filter`, `prefers-reduced-transparency`,
 `prefers-reduced-motion`, `prefers-contrast`; WCAG 2.2 SC 1.4.3, 1.4.11, 2.4.11, 2.5.8. We evoke Liquid Glass only: no Apple
@@ -67,7 +73,8 @@ Cascade order in tokens.css (later wins): light, dark, no `backdrop-filter`, red
 | `forced-colors: active` | glass/surface = `Canvas`/`CanvasText` 1 px border, no shadow or blur, focus = `Highlight` | system colors |
 
 Engineer notes (Milo):
-- Looping animations (skeleton shimmer, spinner, progress sweep) must also declare `@media (prefers-reduced-motion: reduce) { .x { animation: none } }`, because the global rule only makes them run once and stop on the last keyframe.
+- Looping animations are provided by `tokens.css` recipes that each carry their own reduced-motion stop: `.progress` / `.progress--indeterminate`, `.skeleton`, `.spinner`. Use them as is; any new looping animation in `app.css` needs its own `@media (prefers-reduced-motion: reduce) { .x { animation: none } }` because the global rule only makes loops run once and stop on the last keyframe.
+- Dialogs: `dialog.glass-thick` / `dialog.surface` already get `max-height: 100dvh - 16px`, `max-width: 100vw - 16px`, `overflow: auto`. Put the title in a `.sheet-sticky-top` wrapper and the Done / primary actions in a `.sheet-sticky-bottom` wrapper so both stay reachable while the body scrolls. Buttons use `min-height`, never `height`, and may wrap their label.
 - Dialogs: style `dialog.glass-thick`; `dialog::backdrop` already uses `--scrim`. `::backdrop` must not blur (it is dimming, not glass).
 - The `.case`-style isolation matters in tests: a parent with `filter` or `opacity < 1` becomes a "backdrop root" and stops glass seeing content outside it. Do not put `filter`/`opacity` on `<body>`, `<main>` or the photo wrapper (animate children instead), or the top bar will lose its blur.
 
@@ -102,6 +109,14 @@ Solid pairs (computed from the rendered tokens): white on `--accent-fill` 6.52 l
 worst best-of(black, white) ratio is **4.58:1** at rgb(75,125,135), so a black/white label passes 4.5:1 for every possible swatch. This holds only if
 the label is drawn directly on the swatch fill with no opacity, no blend mode and no gradient scrim. If `textColor` is missing, fall back to computing
 it with `contrastRatio` (C3); never default to `--ink`.
+
+**Follow-up checks (Noor's items, harness `extra.mjs` beside the first one, all PASS):**
+- Error/status contrast on solid surfaces (the add-area error line, inline messages): `--danger-text` on `--surface` 6.54 / 7.45, on `--bg` 5.86 / 8.61, on `--surface-2` 6.11 / 6.10 (light / dark); `--accent-text` on `--surface-2` 6.10 / 5.70. Icons and 4 px status borders against `--surface` and `--bg` (needs 3:1): danger 6.54 / 5.86 light, 7.45 / 8.61 dark; warning 5.93 / 5.31, 11.06 / 12.78; info 6.52 / 5.84, 6.96 / 8.04; success 6.31 / 5.66, 9.08 / 10.50. On glass banners the text is `--ink` (11.87 light, 8.36 dark worst case) and the glyph and border are at least 3.72:1 (section above). Increase-contrast mode: banners solid, `--ink-2` = `--ink` (15.97 light, 10.41 dark worst case). "Copied" badge text on its fill: 16.89 / 18.06.
+- Forced colors (`forcedColors: 'active'` in Playwright): a `.color-chip` keeps its exact color (centre pixel rgb(230,57,70) = the swatch) because `forced-color-adjust: none`, and gets a 2 px `CanvasText` border; the focus ring is an `outline` (3 px) so it survives.
+- Dialog reflow: at 320 x 256 CSS px (= 400 % zoom of 1280 x 1024) and 320 x 568, a dialog with 40 long paragraphs stays inside the viewport, scrolls inside itself, has no horizontal scroll, and its sticky title and Done button are fully visible at scroll top and bottom.
+- Reduced motion: with `prefers-reduced-motion: reduce` the stepped bar, indeterminate bar, skeleton and spinner all compute `animation-name: none`; the indeterminate bar becomes a static full-width solid bar. Without the preference all four animate.
+- Focus Not Obscured: with a 56 px sticky bar, tabbing upward through 25 buttons never leaves a focused element under the bar (lowest focused top 80 px) thanks to `scroll-padding-top` from `--bar-stack-h`.
+- Totals: main harness 410 checks (glass contrast across 8 modes plus solid pairs and status icons), extra harness 25 checks; 0 failures.
 
 Findings that changed the tokens (recorded for the knowledge folder, see Handoff):
 - Dark regular alpha .80 (example 01: 8.25:1 for `--ink`) is not enough once `--ink-2` sits on a `--fill` control or a white-tinted palette: 4.21:1 / 3.78:1. Raised to **.84** and `--ink-2` to `#d1d1d6` (worst 5.12:1).
@@ -161,19 +176,19 @@ Page content starts `--space-4` below the bar.
 Anatomy: `<section class="surface drop">` radius `--radius-lg`, padding `--space-6` (`--space-5` < 480), border 2 px dashed `--hairline`, centered column max 560:
 1. 48 px photo glyph (`--accent-text`), 2. headline `--type-title-2` (22 px `--type-title-3` < 480) [Wren H0], 3. sub text `--type-small` `--ink-2`,
 4. action row: **Choose photo** (primary, `--btn-lg`) and **Take photo** (secondary, `--btn-lg`; the element is removed, not disabled, when no camera exists, and Choose photo centers),
-5. divider text [or try a sample], 6. sample row: two `<button>`s, each a 112 x 84 thumbnail (`--radius-md`, `object-fit: cover`, `alt=""`) above a caption (`--type-caption`, `--ink`), 44 px+ hit area,
+5. divider text [or try a sample], 6. sample row: two plain text buttons **Try the Fruits sample** and **Try the Baboon sample** (outline style: transparent fill, 1 px `--hairline` border, `--ink` label `--type-small-strong`, pill radius, min height 44, visible text = accessible name, no thumbnails, no menu); side by side >= 480, stacked full width < 480, gap `--space-2`,
 7. inline message slot (see error). Row wraps to a column < 480 with full-width buttons. File input is `type=file accept="image/*"`, visually hidden but focusable; the Choose photo button forwards focus ring via `:focus-within` if a `<label>` is used.
 
 | State | Visual |
 |---|---|
 | default | as above |
-| hover (pointer over a button) | per button table; sample thumbnail lifts `--lift` and gains `--shadow-2` |
+| hover (pointer over a button) | per button table; outline sample buttons get a `--fill` background |
 | drag-over | border 2 px solid `--accent-text`, background `--accent-soft`, headline swaps to [Wren drop copy]; no scale (motion-safe: optional 1.01 scale at `--dur`) |
-| pressed | button/thumbnail scale `--press-scale` |
+| pressed | button scale `--press-scale`; outline sample buttons `--fill-strong` |
 | focus-visible | two-tone ring on the focused control; the panel itself has no ring |
-| disabled | while a photo is reading, buttons `aria-disabled` and dimmed, panel stays visible |
+| disabled (working) | Add photo, Take photo and both sample buttons are `aria-disabled="true"` (still focusable, so focus never vanishes): label `--ink-disabled`, fill `--fill`, border `--hairline`, no hover or press effect, cursor default; `aria-describedby` points at the tray sub-line, so keyboard users hear why; the panel stays visible |
 | loading | after a file is chosen: the panel collapses into the progress tray (6.3) within 100 ms; preview first |
-| error (unsupported / too large) | message row above the buttons: `--danger-icon` glyph + `--ink` text (`--type-small`), `role="alert"`; panel border becomes 2 px solid `--danger-icon`; buttons stay enabled; text is `--ink`, not red |
+| error (unsupported / too large) | message row above the buttons: `--danger-icon` glyph + `--ink` text (`--type-small`), `role="alert"`; panel border becomes 2 px solid `--danger-icon` (6.54:1 light / 7.45:1 dark on `--surface`); buttons stay enabled; the line is solid-surface text, so it may use `--danger-text` (6.54 / 7.45) or `--ink`; the glyph and wording carry the meaning, not the color |
 | camera denied | same message pattern with a one-line explanation; Choose photo remains primary |
 | reduced transparency / contrast | no change (already solid); contrast mode border 2 px solid |
 
@@ -183,8 +198,8 @@ max height `60dvh`, background `--surface-2`; bottom overlay is `.glass` (radius
 
 ### 6.3 Progress tray (processing)
 Anatomy: `<section class="glass tray" role="region" aria-label>` shown under the preview photo (mobile: sticky at the bottom, `bottom: calc(var(--space-2) + var(--safe-bottom))`, margin-inline `--gutter`; >= 720: static under the photo, same width). Radius `--radius-lg`, padding `--space-4`.
-Row 1: stage text `--type-headline` (`aria-live="polite"`), Cancel (secondary, right). Row 2: step bar: 4 segments (engine, read, find colors, save), each 6 px high, radius `--radius-xs`, 4 px gaps; done = `--accent-fill`, current = `--accent-fill` with a pulse (opacity .55 to 1, 1.2 s), upcoming = `--fill-strong`; text "Step n of 4" in `--type-caption` `--ink-2`.
-Row 3: 6 skeleton swatches (`--swatch-min`, shimmer between `--skeleton-a` and `--skeleton-b`, 1.4 s).
+Row 1: stage text `--type-headline` (`aria-live="polite"`), Cancel (secondary, right). Row 2: the `.progress` recipe from `tokens.css` (`aria-hidden="true"`, decorative; the text line carries all meaning): stepped = 3 or 4 `.progress__seg` children with `.is-done` / `.is-current` (done and current = `--accent-fill`, current pulses opacity .55 to 1 over 1.2 s, upcoming = `--fill-strong`), or `.progress--indeterminate` while the engine loads. Optional text "Step n of N" in `--type-caption` `--ink-2`. Milo toggles the classes; no inline widths.
+Row 3: K `.skeleton` swatch placeholders (`--swatch-min`, shimmer between `--skeleton-a` and `--skeleton-b`, 1.4 s).
 First visit adds a line [Wren: preparing the engine, first time only] in `--ink-2`.
 
 | State | Visual |
@@ -196,7 +211,7 @@ First visit adds a line [Wren: preparing the engine, first time only] in `--ink-
 | disabled | Cancel `aria-disabled` while canceling (loading spinner on it) |
 | error (E1/E2/E3) | segments freeze, current segment gets the `--danger-icon` color plus an error glyph (not color alone), title [E2 title] `--type-headline`, body `--ink-2`, one primary [Try again]; skeletons removed (no empty swatches) |
 | done | tray cross-fades into the palette tray (6.4), 260 ms; instant under reduced motion |
-| reduced motion | no pulse, no shimmer (static `--skeleton-a`), step text carries the progress |
+| reduced motion (A8) | static bar: the pulse stops (current segment solid `--accent-fill`), the indeterminate bar becomes one full-width solid bar (no sweep), skeletons are flat `--skeleton-a`, spinners are a static arc next to text; verified computed `animation-name: none` for all four recipes |
 | reduced transparency | solid `--surface` |
 
 ### 6.4 Palette swatch cards (the result)
@@ -205,13 +220,14 @@ Anatomy (builds example 02):
 glass tray (.glass, radius lg, padding 16)
   header: title "Palette . 6 colors" (--type-headline) | [Copy all] secondary | format segmented HEX RGB HSL (or in Settings)
   <ul class="swatches"> grid: repeat(auto-fill, minmax(var(--swatch-min), 1fr)), gap 12
-    <li><button class="swatch" style="--swatch:#1d3557; --swatch-ink:#ffffff"> (content layer, solid)
-        hex or formatted value (--type-code, weight 600)   share "32%" (--type-caption-strong)
-  share bar (aria-hidden, 8 px, segments flex-grow = share, 2 px gaps, radius xs, min 4 px)
+    <li><button class="swatch color-chip"> (content layer, solid; JS: el.style.setProperty('--swatch', hex), ('--swatch-ink', textColor), ('--i', index))
+        [name], hex or formatted value (--type-code, weight 600), share "32%" (--type-caption-strong)
+        <span class="badge-copied" aria-hidden="true">Copied</span>  (only while shown, top-end corner)
+  share bar (aria-hidden, 8 px, `.color-chip` segments, flex-grow = var(--share) set by JS, 2 px gaps, radius xs, min 4 px)
 ```
 Swatch: min 88 x 88 (`--swatch-min`; example 02 said 72, but 7 mono characters at 13 px plus padding need about 72 px with no margin for text zoom),
-`aspect-ratio: 1`, radius `--radius-md`, `background: var(--swatch)`, `box-shadow: var(--swatch-edge)` (keeps pale swatches visible on light and dark ones on dark),
-padding 8 x 10, labels bottom-start. **Label color: `color: var(--swatch-ink)` taken from Iris's `textColor`**, no opacity, no mix-blend, same color for the share line. Optional color name (Iris `name`, `--type-caption`, 1 line, ellipsis) shows only when the swatch is >= 120 px wide; always present in the accessible name.
+`aspect-ratio: 1`, radius `--radius-md`, the `.color-chip` recipe (`background: var(--swatch)`, `color: var(--swatch-ink)`, `box-shadow: var(--swatch-edge)` keeps pale swatches visible on light and dark ones on dark; under forced colors it keeps its real color and gets a 2 px `CanvasText` border),
+padding 8 x 10, labels bottom-start. **Label color: `--swatch-ink`, set from Iris's `textColor`**, no opacity, no mix-blend, same color for the share line. Optional color name (Iris `name`, `--type-caption`, 1 line, ellipsis) shows only when the swatch is >= 120 px wide; always present in the accessible name.
 Accessible name (Noor): "[name], [hex], [share] percent. Copy [format]." Palette is a `<ul>`; the tray has `role="region"` and `aria-labelledby` the title.
 
 | State | Visual |
@@ -221,16 +237,20 @@ Accessible name (Noor): "[name], [hex], [share] percent. Copy [format]." Palette
 | hover (`hover:hover`) | `translateY(calc(var(--lift) * -1))`, `--shadow-2`; `--dur-fast` |
 | pressed | `scale(var(--press-scale))` |
 | focus-visible | two-tone ring (gap `--focus-gap`, ring `--focus`), offset 2 px; ring remains visible on any swatch color |
-| copied | label swaps to check glyph + [Copied] in the same `--swatch-ink`, 1.2 s, width fixed; a visually hidden `role="status"` also announces it; reverts automatically |
+| copied (A5) | the swatch text and its accessible name never change. A `.badge-copied` pill (`aria-hidden`; solid `--ink` fill, `--bg` text, 16.9:1 light / 18.1:1 dark, 2 px `--bg` ring so it separates from any swatch color; min height 24, `--type-caption-strong`, a check glyph + [Copied]) appears at the swatch's top-end corner for 3 s, never over the bottom-start label. Fade 120 ms, none under reduced motion. Announcement is the status region only. Copy all: the same badge sits beside the button. In forced colors it is `CanvasText` on `Canvas` with a 2 px outline |
 | disabled | not applicable; swatches are never disabled |
 | loading | 6 skeleton swatches (6.3) with title [Finding colors] |
 | error | no empty swatches; tray shows error title, body and one [Try again] (6.3 error) |
-| copy failed | label shows [Couldn't copy], and the value stays selectable text in a visually available fallback (`<input readonly>` revealed below the swatch) |
+| copy failed (D6) | the value appears as selected text in a small `.surface` popover under the swatch ([Press Ctrl+C or Cmd+C to copy]); no badge |
+| forced colors (D2) | the swatch keeps its real color (`forced-color-adjust: none`), 2 px `CanvasText` border, label still `--swatch-ink`; focus ring is a 3 px `Highlight` outline at 3 px offset, so it survives |
 | reduced transparency | tray `--surface`, hairline border; swatches unchanged |
 
 HIG basis: swatches are content so they stay solid; the tray is the only glass. Palette tint (optional) is capped at .08, so the result stays at least 5.32:1 (light) / 5.12:1 (dark) for `--ink-2`.
 
 ### 6.5 Library grid and card
+**Library heading row** (`.library-head`): flex row, wrap, `align-items: center`, gap `--space-3`: `<h2>` [Your library] (`--type-title-2`), count `--type-small` `--ink-2`, and, only after a delete, the persistent **Undo delete** button (D-006: no time limit) as a secondary button (44 px high, `--fill`, ink label, undo glyph) pushed to the row end (`margin-inline-start: auto`). It always sits in the same place, is the first Tab stop inside the section and takes focus after Delete. At 320 px or 400 % zoom it wraps under the heading, full width. It disappears on the next delete (replaced), after Undo, or when the page is left; there is no fade timer. It is content-layer UI (solid), never inside a toast.
+**Inline message line** (`.inline-note`, directly under the heading row, in flow, never overlaying cards): `.surface`-style row, radius `--radius-md`, padding `--space-3 --space-4`, 4 px start border in `--danger-icon`, 20 px error glyph, text `--ink` (`--type-small`) such as [Couldn't delete that palette. Try again.], buttons **Try again** (secondary) and **Dismiss** (tertiary), `role="alert"`. States: default; hover/pressed/focus per button table; loading (Try again shows spinner, row stays); dismissed (row removed, focus to the heading); contrast: glyph and border 6.54:1 light / 7.45:1 dark on `--surface`, text `--ink` 18.9 / 15.6; forced colors: border becomes `CanvasText`, glyph and words carry the meaning. The same pattern serves [Couldn't restore that palette] and the persistent Settings lines (Backup saved, Added n photos) with a Dismiss button. Never auto-dismisses.
+
 Grid: `display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--grid-min), 1fr)); gap: var(--space-4)`; two columns at 360 px, one never below 160 px. Newest first. Page title `--type-title-1` with a count in `--ink-2`.
 Card = `<article class="surface">` radius `--radius-md`, overflow hidden, no blur:
 1. thumbnail (aspect-ratio 4/3, `object-fit: cover`, `alt="[name], [date]"`), 2. palette strip below the image: up to 6 segments, 14 px high, flex-grow = share, no gaps (content, solid), 3. text block padding `--space-3`: name `--type-small-strong` (1 line, ellipsis), date `--type-caption` `--ink-2`.
@@ -242,7 +262,7 @@ The open action is one `<button>` (stretched over the card via `::after`, the na
 | hover (`hover:hover`) | lift `--lift`, `--shadow-2`; delete chip fades in (always visible on touch and on focus) |
 | pressed | scale `--press-scale` |
 | focus-visible | ring on the open button drawn around the whole card (`outline` on card via `:has(:focus-visible)` fallback to the button's ring); delete chip has its own ring |
-| disabled / deleting | card `opacity .5`, `inert`, spinner on the chip until removed; then a toast with Undo (5 s) |
+| disabled / deleting | card `opacity .5`, `inert`, spinner on the chip until removed; then the persistent Undo delete button appears beside the heading (no toast carries the action) |
 | loading | thumbnail skeleton and two skeleton text lines (static under reduced motion) |
 | error | thumbnail failed: tile filled with a hard-stop gradient of the saved colors plus a broken-image glyph and name; still openable |
 | empty library | `.surface` panel with three overlapping 56 px swatch circles (`--accent-soft` and `--fill` tones, decorative), headline [Wren empty], one primary [Add photo]; the S3 variant adds a secondary [Import backup] |
@@ -263,7 +283,7 @@ Sticky header (inside the sheet, no second blur): name `--type-title-3` (1 line,
 | loading | image area skeleton while the Blobs load (`getEntry`), header already shows the name; swatches shown from the list data |
 | error | load failure: inline message in the body (`--danger-icon` + `--ink`, role alert) with [Try again] and [Close]; delete failure same pattern |
 | deleting | Delete button loading, all body controls `aria-disabled` |
-| long content | the body scrolls; header and footer stay; `overscroll-behavior: contain` |
+| long content, 320 px / 400 % zoom (A7.6) | the dialog itself is the scroll container (`dialog.glass-thick`: `max-height: 100dvh - 16px`, `max-width: 100vw - 16px`, `overflow: auto`, `overscroll-behavior: contain`, `overflow-wrap: anywhere`; all in `tokens.css`); title wrapper `.sheet-sticky-top`, Done/actions wrapper `.sheet-sticky-bottom` (opaque `rgb(var(--glass-tint))` so scrolled text never shows through). Verified at 320 x 256 and 320 x 568: fits the viewport, scrolls inside, no horizontal scroll, title and Done fully visible at scroll top and bottom. Buttons use `min-height` and wrap; the grab handle is hidden when height < 400 px |
 | reduced transparency / contrast | `--surface`, hairline, scrim unchanged |
 
 ### 6.7 Banners
@@ -285,7 +305,7 @@ Types and mapping to C5 IDs: error (E1 engine failed: [Try again], role alert), 
 ### 6.8 Confirm sheet (delete one, reset app data)
 `<dialog class="glass-thick confirm">`, width `min(400px, 100% - 2 * var(--space-4))`, radius `--radius-xl`, padding `--space-5`. >= 560 centered; < 560 anchored to the bottom with `margin-bottom: calc(var(--space-2) + var(--safe-bottom))`.
 Content: title `--type-headline`, body `--type-small` `--ink-2`, button stack gap `--space-2`: **Cancel** (secondary, initial focus: safest default; `autofocus`), destructive confirm (`.btn` destructive, full width < 560, side by side right-aligned >= 560 with Cancel first).
-No icon-only decorations; HIG: avoid alerts for undoable actions; single delete uses toast Undo, so this sheet is for non-undoable actions (Reset app data, Replace library on import).
+No icon-only decorations. HIG: avoid alerts for undoable actions; single delete uses the persistent Undo delete button (6.5), so this sheet is only for non-undoable actions. Reset app data is now its own page (6.11), not a dialog. It also gets the dialog scroll rules from 6.6 (title and buttons stay reachable at 320 px / 400 % zoom).
 
 | State | Visual |
 |---|---|
@@ -296,9 +316,11 @@ No icon-only decorations; HIG: avoid alerts for undoable actions; single delete 
 | done | sheet closes, success toast |
 | reduced transparency | `--surface`, hairline |
 
-### 6.9 Toast (shared)
-`.glass-thick` pill, radius `--radius-pill`, padding `--space-3 --space-4`, bottom center above the tray/safe area (`bottom: calc(var(--space-4) + var(--safe-bottom))`), max width `min(92vw, 420px)`,
-`role="status"`, `z-index: var(--z-toast)`, text `--type-small` `--ink`, optional Undo tertiary button. Enter 260 ms from 12 px below; leaves after 5 s (hover/focus pauses). Reduced motion: no slide.
+### 6.9 Toast (shared, in flow: WCAG 2.4.11 Focus Not Obscured)
+Toasts never float over content. They are rendered into a **reserved toast region** (`.toast-region`, an in-flow block, collapsed to 0 height when empty, expanding with `grid-template-rows 0fr -> 1fr` at `--dur`, instant under reduced motion):
+- Home: directly under the "Your library" heading row and its inline note (so it is above the grid and below the focus target the person just used), full content width, left aligned.
+- Inside a dialog (A1): the region is the last child above the sticky footer, so it is spoken from the dialog's own status region and cannot sit outside the modal.
+The toast itself is `.glass-thick` (radius `--radius-lg`, padding `--space-3 --space-4`, max width `min(100%, 420px)`), text `--type-small` `--ink`, optional small tertiary action only for items that are not essential (essential actions use the persistent patterns in 6.5). It is not focusable. It leaves after 3 s (pauses on hover and when it contains focus); the status text is announced separately and is not tied to the visual. Because nothing is fixed or sticky at the bottom, no focused element can be covered by a toast. The only sticky layers are the top bar and the sheet footer; `html` has `scroll-padding-top: calc(var(--bar-stack-h) + 8px + safe-top + 16px)` and `scroll-padding-bottom: 32px`, and `.sheet-sticky-bottom` is excluded by the dialog's own scrolling. Verified: tabbing upward through 25 controls under a 56 px sticky bar keeps every focused control at least 80 px from the top.
 
 ### 6.10 Plain text pages (How it works, Resources)
 Same top bar, then `<main class="prose">` on `--bg`: column `max-width: var(--measure)` (68ch), margin-inline auto, padding-inline `--gutter`, margin-block `--space-6`.
@@ -319,6 +341,22 @@ Same top bar, then `<main class="prose">` on `--bg`: column `max-width: var(--me
 | reduced transparency / motion | only the top bar changes (solid); no motion on these pages |
 | 200 % zoom / 320 px | single column, no horizontal scroll, `overflow-wrap: anywhere` on long URLs |
 
+### 6.11 Reset page (`reset.html`, R1 to R5)
+A static page that works without `app.js` (it loads `tokens.css`, `app.css` and `reset-page.js`; the visual layer is only classes). Same top bar markup reduced to the brand link (no nav, no Add photo) so a broken app cannot leak into it. Below it `<main class="prose reset">` on `--bg`, then one `.surface` panel (`max-width: 520px`, centered, padding `--space-5`, radius `--radius-lg`): glyph (32 px) + `<h1>` (`--type-title-2`, `tabindex="-1"`, focused on load), body `--type-body`, a persistent line area (`role="status"`), and a button stack (gap `--space-3`; full width < 480, a row >= 480).
+Buttons in DOM and visual order: **Cancel** (`<a class="btn secondary" href="index.html">`, first Tab stop, safe default), *Export backup first* (tertiary, only when the library opens and has entries), **Reset app data** (destructive, `--danger-fill` with white text 6.54:1 / 4.83:1, never first).
+
+| ID | Visual |
+|---|---|
+| R1 confirm | warning glyph (`--warning-icon`), h1 [Reset app data?], body in `--ink` / `--ink-2`, three buttons as above |
+| R1b backup saved | persistent line under the buttons: success glyph (`--success-icon`) + [Backup saved.] in `--ink`; focus returns to *Export backup first* |
+| R2 resetting | buttons `aria-disabled` (dimmed, focusable not required), line [Resetting...] with the static indeterminate bar (`.progress--indeterminate`, full-width solid under reduced motion; it may animate otherwise, aria-hidden) and a `.spinner` next to the text; focus on the line (`tabindex="-1"`) |
+| R3 done | success glyph, h1 [App data reset], body, one primary **Start fresh** (link styled as primary button) |
+| R4 waiting for other tabs | warning glyph, h1, body, primary **Try again**, tertiary link [Back to the app]; the static bar stays (no loop under reduced motion) |
+| R5 failed | error glyph (`--danger-icon`), h1 in `--ink` (text may use `--danger-text` on `--surface`: 6.54:1 / 7.45:1), body, primary **Reload page** |
+| hover / pressed / focus | button table; forced colors: glyphs are shapes, borders `CanvasText` |
+| light / dark / contrast | solid panel in all modes (no glass on this page); more contrast: 2 px solid border |
+| 320 px / 400 % zoom | single column, buttons full width, panel and page scroll normally, no horizontal scroll |
+
 ## 7. Motion summary
 
 | Motion | Duration / easing | Reduced motion |
@@ -326,8 +364,8 @@ Same top bar, then `<main class="prose">` on `--bg`: column `max-width: var(--me
 | hover lift, press scale, color changes | `--dur-fast` 120 ms `--ease` | none |
 | swatch pop-in (stagger 30 ms, max 7) | `--dur` 260 ms `--ease-spring` | none |
 | sheet, dialog enter | `--dur-slow` 340 ms `--ease-spring`; exit 200 ms | none |
-| banner, toast | 260 ms enter, 200 ms exit | none |
-| progress pulse, skeleton shimmer, spinner | 1.2 s, 1.4 s, 0.8 s loops | `animation: none` (spec'd per component) |
+| banner, in-flow toast region | 260 ms expand, 200 ms collapse | none |
+| progress pulse, indeterminate sweep, skeleton shimmer, spinner | 1.2 s, 1.4 s, 1.4 s, 0.8 s loops | `animation: none` in the `tokens.css` recipes (verified); the indeterminate bar is a static full-width bar |
 HIG Motion: purposeful, brief, optional; frequent interactions (hover/press) are subtle.
 
 ## 8. Checklist before hand-off to Milo

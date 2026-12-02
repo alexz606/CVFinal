@@ -162,20 +162,35 @@ try {
     await cl.ready;
     const gray = () => bitmapOf('/fixtures/solid-gray.png');
     // running normal job + queued job cancelled; a third job still works; no respawn
-    const j1 = cl.extract(await gray()); const j2 = cl.extract(await gray()); const j3 = cl.extract(await gray());
+    const g = [await gray(), await gray(), await gray()];     // F1: no await between extract() and cancel()
+    const j1 = cl.extract(g[0]); const j2 = cl.extract(g[1]); const j3 = cl.extract(g[2]);
     const c1 = cl.cancel(j1.id), c2 = cl.cancel(j2.id), again = cl.cancel(j1.id);
     const [r1, r2, r3] = await Promise.all([settle(j1), settle(j2), settle(j3)]);
     check('T10 cancel running + queued -> CANCELLED, next job ok, no respawn',
       c1 && c2 && !again && r1.error?.code === 'CANCELLED' && r2.error?.code === 'CANCELLED' && r3.value && st.join('>') === 'loading>ready',
       `j1 ${r1.error?.code} in ${f1(r1.ms)} ms, j2 ${r2.error?.code}, j3 ok in ${f1(r3.ms)} ms, states ${st.join('>')}`);
     // cancelled job that hangs: rejected at once, watchdog still respawns, the next job then runs
-    const s1 = cl.extract(await gray(), { test: 'spin' });
-    const s2 = cl.extract(await gray());
+    const h = [await gray(), await gray()];
+    const s1 = cl.extract(h[0], { test: 'spin' });
+    const s2 = cl.extract(h[1]);
     cl.cancel(s1.id);
     const [q1, q2] = await Promise.all([settle(s1), settle(s2)]);
     check('T10 cancelled stuck job: CANCELLED at once, E2 watchdog still respawns, next job ok',
       q1.error?.code === 'CANCELLED' && q1.ms < 100 && q2.value && st.join('>') === 'loading>ready>loading>ready',
       `cancel ${f1(q1.ms)} ms; next job ${f1(q2.ms)} ms (1500 ms watchdog + reload); states ${st.join('>')}`);
+    cl.terminate();
+  }
+
+  // ---- T11 queue cap (F2): beyond maxQueue waiting jobs -> E_BUSY, bitmap left with the caller -------------
+  {
+    const cl = createVisionClient({ workerUrl: '/stub/worker.js', maxQueue: 2 });   // still loading: all jobs wait
+    const g = [];
+    for (let i = 0; i < 4; i++) g.push(await bitmapOf('/fixtures/solid-gray.png'));
+    const jobs = g.map((b) => settle(cl.extract(b)));
+    const res = await Promise.all(jobs);
+    const codes = res.map((r) => r.error ? r.error.code : 'ok');
+    check('T11 queue cap: 2 run, 2 rejected E_BUSY, rejected bitmaps still usable',
+      codes.join(',') === 'ok,ok,E_BUSY,E_BUSY' && g[2].width > 0 && g[3].width > 0, `${codes.join(',')}; widths ${g.map((b) => b.width).join(',')}`);
     cl.terminate();
   }
 
