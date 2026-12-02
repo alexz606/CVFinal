@@ -6,7 +6,7 @@ import { S, plural } from './strings.js';
 
 const PAGE = 60;
 
-export function createLibrary({ db, getFormat, onDeleted, showS1 }) {
+export function createLibrary({ db, getFormat, showS1, onChanged }) {
   const grid = $('#library-grid'); const empty = $('#library-empty'); const loading = $('#library-loading');
   const countEl = $('#library-count'); const undoBtn = $('#undo-delete'); const more = $('#library-more');
   const note = $('#library-note'); const noteText = $('#library-note-text');
@@ -56,6 +56,7 @@ export function createLibrary({ db, getFormat, onDeleted, showS1 }) {
     clearTimeout(t); loaded = true;
     render();
     if (focusId) $(`[data-id="${CSS.escape(focusId)}"] .card__open`, grid)?.focus();
+    if (onChanged) await onChanged();
     return entries;
   }
   $('#library-more-btn').addEventListener('click', () => { shown += PAGE; render(); });
@@ -76,7 +77,6 @@ export function createLibrary({ db, getFormat, onDeleted, showS1 }) {
     try { await db.deleteEntry(id); } catch { return showNote(S.deleteFail, () => remove(id)); }
     undoEntry = entry;
     undoBtn.hidden = false;
-    onDeleted?.(id);
     await refresh();
     undoBtn.focus();
     announce(S.deletedStatus, 'status');

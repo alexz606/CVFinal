@@ -48,7 +48,10 @@ HIG: "Don't use Liquid Glass in the content layer" and "Use Liquid Glass effects
 | glass blur, saturate | 24 px / 32 px thick, 1.6 | same |
 | no-blur alpha (regular / thick) | .94 / .97 | .96 / .98 |
 | `--fill` (secondary button, track, skeleton) | `rgb(120 120 128 / .14)` | `rgb(120 120 128 / .32)` |
-| `--hairline` | `rgb(60 60 67 / .22)` | `rgb(255 255 255 / .16)` |
+| `--hairline` (decorative dividers, card borders) | `rgb(60 60 67 / .22)` | `rgb(255 255 255 / .16)` |
+| `--control-edge` (boundary of inputs, segmented track; >= 3:1 on `--bg`, `--surface`, `--surface-2`: 3.82 / 4.27 / 3.99 light, 6.03 / 5.22 / 4.27 dark) | `#7a7a80` | `#8e8e93` |
+| `--control-edge-w`, `--fill-edge` (border of `--fill` controls) | 1 px, transparent | 1 px, transparent (both modes; 2 px and `--ink` under more contrast) |
+| `--sheet-top-h`, `--sheet-bottom-h` (real heights of the sticky dialog parts) | 64 px, 72 px | same |
 | `--scrim` (under dialogs) | black .35 (HIG) | black .55 |
 
 Type (rem, follows the user's text size; HIG "support text-size changes"): caption 13 (500/600), small 15 (400/600), body 17 (400),
@@ -68,9 +71,9 @@ Cascade order in tokens.css (later wins): light, dark, no `backdrop-filter`, red
 | default | `.glass`: tint at `--glass-alpha`, `blur(24px) saturate(1.6)`, 1 px `--glass-border`, specular top edge, `--shadow-2` | translucent |
 | `@supports not (backdrop-filter)` | alpha to .94/.97 (light), .96/.98 (dark), blur 0 | near-solid, legible |
 | `prefers-reduced-transparency: reduce` | alpha 1, blur 0, saturate 1, border = hairline, no highlight, palette tint max 0 | fully solid |
-| `prefers-contrast: more` | alpha 1, blur 0, border `currentColor`, `--ink-2` = `--ink`, swatch edge 2 px | solid, strong edges |
+| `prefers-contrast: more` | alpha 1, blur 0, border `currentColor`, `--ink-2` = `--ink`, swatch edge 2 px, `--control-edge` = `--ink` at 2 px, `--fill-edge` = `--ink` (secondary buttons, tracks and inputs get a 2 px ink border) | solid, strong edges |
 | `prefers-reduced-motion: reduce` | durations 0.01 ms (not 0, so `transitionend`/`animationend` still fire), lift 0, press scale 1, stagger 0, CSS animations run once | no motion |
-| `forced-colors: active` | glass/surface = `Canvas`/`CanvasText` 1 px border, no shadow or blur, focus = `Highlight` | system colors |
+| `forced-colors: active` | glass/surface = `Canvas`/`CanvasText` 1 px border, no shadow or blur, focus ring `CanvasText` (color chips: `Highlight`), disabled controls `GrayText`, control edges `CanvasText`, selected segment border `Highlight` | system colors |
 
 Engineer notes (Milo):
 - Looping animations are provided by `tokens.css` recipes that each carry their own reduced-motion stop: `.progress` / `.progress--indeterminate`, `.skeleton`, `.spinner`. Use them as is; any new looping animation in `app.css` needs its own `@media (prefers-reduced-motion: reduce) { .x { animation: none } }` because the global rule only makes loops run once and stop on the last keyframe.
@@ -116,7 +119,14 @@ it with `contrastRatio` (C3); never default to `--ink`.
 - Dialog reflow: at 320 x 256 CSS px (= 400 % zoom of 1280 x 1024) and 320 x 568, a dialog with 40 long paragraphs stays inside the viewport, scrolls inside itself, has no horizontal scroll, and its sticky title and Done button are fully visible at scroll top and bottom.
 - Reduced motion: with `prefers-reduced-motion: reduce` the stepped bar, indeterminate bar, skeleton and spinner all compute `animation-name: none`; the indeterminate bar becomes a static full-width solid bar. Without the preference all four animate.
 - Focus Not Obscured: with a 56 px sticky bar, tabbing upward through 25 buttons never leaves a focused element under the bar (lowest focused top 80 px) thanks to `scroll-padding-top` from `--bar-stack-h`.
-- Totals: main harness 410 checks (glass contrast across 8 modes plus solid pairs and status icons), extra harness 25 checks; 0 failures.
+- Totals (first follow-up): main harness 410 checks (glass contrast across 8 modes plus solid pairs and status icons), extra harness 25 checks; 0 failures.
+
+**Review fixes S1 to S9 (Noor, `a11y-review-sable.md`), all verified by `extra.mjs` and `run.mjs`:**
+- S1 dialog scroll-padding (above, 0 obscured). S2 check-only badge (24 x 24, no overlap under text spacing). S3 `--control-edge` (light 3.82 / 4.27 / 3.99, dark 6.03 / 5.22 / 4.27 against `--bg` / `--surface` / `--surface-2`), selected segment ring + check + weight, and `.field` recipe with `.field-error` (`--danger-text` on `--surface` 6.54 / 7.45).
+- S4: `.color-chip:focus-visible` composes edge + focus gap (computed `box-shadow` = inset edge, 3 px white gap). S5: forced colors: ring `CanvasText` (chips `Highlight`), `:disabled` and `[aria-disabled="true"]` use `GrayText` (computed equal to `GrayText`).
+- S6: skeleton shimmer runs 4 iterations (5.6 s) and stops (animations list empty after 6.2 s); reduced-motion rule also forces `transition-duration: .01ms`. S7: `prefers-contrast: more` gives 2 px `--ink` edges to segmented, fields and `--fill-edge` controls (computed 2px rgb(17,17,20)). S9: `--swatch-min` 80 px under 360 px width gives 3 columns at 320 px with no horizontal scroll (`minmax(min(var(--swatch-min), 100%), 1fr)`).
+- Totals now: `run.mjs` 458 PASS, 0 FAIL; `extra.mjs` all PASS (0 FAIL).
+- S8 (banner role mapping and "max 2 visible" vs Wren's "one at a time") is left as written until Juno decides.
 
 Findings that changed the tokens (recorded for the knowledge folder, see Handoff):
 - Dark regular alpha .80 (example 01: 8.25:1 for `--ink`) is not enough once `--ink-2` sits on a `--fill` control or a white-tinted palette: 4.21:1 / 3.78:1. Raised to **.84** and `--ink-2` to `#d1d1d6` (worst 5.12:1).
@@ -144,8 +154,18 @@ Transition: `background-color`, `transform` at `--dur-fast` `--ease`. Spinner: 2
 Icon button: 44 x 44 circle, tertiary styling, `aria-label` required. Destructive buttons are used only in the confirm sheet and the detail sheet's delete
 action (on glass the delete action is tertiary: ink label + `--danger-icon` trash glyph, no red text).
 
-**Segmented control** (Photo | Color map, HEX | RGB | HSL): track `--fill`, radius pill, 44 px high; selected segment `--surface` fill + `--shadow-1`, text `--ink` 600;
-unselected text `--ink`; `role="radiogroup"` with real radio inputs; arrow keys move; focus ring on the checked segment. Selected indicator slides in `--dur` (instant under reduced motion).
+**Segmented control** (Photo | Color map, HEX | RGB | HSL; `.segmented` recipe in `tokens.css`, markup in its comment): `<fieldset>` + visually hidden `<legend>` + native radio inputs (arrow keys, Home/End and grouping come from the browser). Track `--fill` with a 1 px `--control-edge` border (>= 3:1), pill radius, labels 44 px high. Selected segment (S3): `--surface` fill **and** a 2 px `--ink` border **and** a CSS-drawn check mark before the label **and** weight 600 (measured: selected ring `--ink` vs `--surface` 18.85 / 15.63:1); unselected: transparent border, weight 400, `--ink` text. Focus: two-tone ring on the label of the focused radio. Hover (pointer): `--fill-strong` on unselected. Disabled: `--ink-disabled`. Forced colors: selected border `Highlight`, fill `Canvas`. Increase contrast: 2 px `--ink` track border. No motion on selection (the 2 px ring and check appear instantly).
+
+**Fields** (`.field`, `.field-label`, `.field-help`, `.field-error` in `tokens.css`): number input (Settings "Number of colors", native `type=number min=3 max=10`), text inputs, and the label of the import file control (which is a secondary button, visible text [Import backup]). Rules: 44 px min height, `--type-body`, `--surface` fill, 1 px `--control-edge` border, radius `--radius-sm`; label above in `--type-small-strong` `--ink`; help below in `--type-caption` `--ink-2` (`aria-describedby`). Fields sit on `--surface` or `--bg` (inside dialogs, in a `.surface` panel), never directly on glass, because error text uses `--danger-text`.
+| Field state | Visual |
+|---|---|
+| default | as above |
+| hover (pointer) | border `--ink-2` |
+| focus-visible | two-tone ring; border unchanged |
+| disabled | `--fill` background, `--ink-disabled` text, `--hairline` border (exempt from contrast); forced colors `GrayText` |
+| loading | not used (instant) |
+| invalid (`aria-invalid="true"`) | 2 px `--danger-icon` border (6.54 / 7.45:1 on `--surface`) **plus** a `.field-error` line below: 20 px error glyph + text in `--danger-text` (6.54 / 7.45:1), so the state is never color alone; forced colors: 4 px double border |
+Secondary buttons and other `--fill` controls use `border: var(--control-edge-w) solid var(--fill-edge)`: invisible normally (the visible label identifies them), a 2 px `--ink` border under Increase Contrast and `CanvasText` under forced colors.
 
 **Status glyphs:** info (circle-i, `--info-icon`), warning (triangle, `--warning-icon`), error (circle-!, `--danger-icon`), success (check circle, `--success-icon`). 20 px,
 always paired with text; never the only signal.
@@ -219,7 +239,7 @@ Anatomy (builds example 02):
 ```
 glass tray (.glass, radius lg, padding 16)
   header: title "Palette . 6 colors" (--type-headline) | [Copy all] secondary | format segmented HEX RGB HSL (or in Settings)
-  <ul class="swatches"> grid: repeat(auto-fill, minmax(var(--swatch-min), 1fr)), gap 12
+  <ul class="swatches"> grid: repeat(auto-fill, minmax(min(var(--swatch-min), 100%), 1fr)), gap 12 (--swatch-min is 80 px under 360 px width)
     <li><button class="swatch color-chip"> (content layer, solid; JS: el.style.setProperty('--swatch', hex), ('--swatch-ink', textColor), ('--i', index))
         [name], hex or formatted value (--type-code, weight 600), share "32%" (--type-caption-strong)
         <span class="badge-copied" aria-hidden="true">Copied</span>  (only while shown, top-end corner)
@@ -237,7 +257,7 @@ Accessible name (Noor): "[name], [hex], [share] percent. Copy [format]." Palette
 | hover (`hover:hover`) | `translateY(calc(var(--lift) * -1))`, `--shadow-2`; `--dur-fast` |
 | pressed | `scale(var(--press-scale))` |
 | focus-visible | two-tone ring (gap `--focus-gap`, ring `--focus`), offset 2 px; ring remains visible on any swatch color |
-| copied (A5) | the swatch text and its accessible name never change. A `.badge-copied` pill (`aria-hidden`; solid `--ink` fill, `--bg` text, 16.9:1 light / 18.1:1 dark, 2 px `--bg` ring so it separates from any swatch color; min height 24, `--type-caption-strong`, a check glyph + [Copied]) appears at the swatch's top-end corner for 3 s, never over the bottom-start label. Fade 120 ms, none under reduced motion. Announcement is the status region only. Copy all: the same badge sits beside the button. In forced colors it is `CanvasText` on `Canvas` with a 2 px outline |
+| copied (A5, S2) | the swatch text and its accessible name never change. A `.badge-copied` appears for 3 s: a 24 x 24 check-mark circle (`aria-hidden`, glyph only, drawn in CSS; any word inside is hidden with `font-size: 0`; solid `--ink` fill with `--bg` check, 16.9:1 light / 18.1:1 dark, 2 px `--bg` ring so it separates from any swatch color). On a `.color-chip` it is absolutely placed at 4 px from the top-end corner, so it cannot touch the bottom-start label. Verified under the WCAG 1.4.12 text-spacing values (line-height 1.5, letter-spacing .12 em, word-spacing .16 em): still 24 x 24, no overlap. The word "Copied" is spoken by the status region and, for sighted users, the check mark in the badge is the cue. Label rows must stay in normal flow with `min-height`, never fixed heights, so growing text enlarges the swatch (`aspect-ratio` grows with content). Fade 120 ms, none under reduced motion. Announcement is the status region only. Copy all: the same badge sits beside the button. In forced colors it is `CanvasText` on `Canvas` with a 2 px outline |
 | disabled | not applicable; swatches are never disabled |
 | loading | 6 skeleton swatches (6.3) with title [Finding colors] |
 | error | no empty swatches; tray shows error title, body and one [Try again] (6.3 error) |
@@ -283,7 +303,7 @@ Sticky header (inside the sheet, no second blur): name `--type-title-3` (1 line,
 | loading | image area skeleton while the Blobs load (`getEntry`), header already shows the name; swatches shown from the list data |
 | error | load failure: inline message in the body (`--danger-icon` + `--ink`, role alert) with [Try again] and [Close]; delete failure same pattern |
 | deleting | Delete button loading, all body controls `aria-disabled` |
-| long content, 320 px / 400 % zoom (A7.6) | the dialog itself is the scroll container (`dialog.glass-thick`: `max-height: 100dvh - 16px`, `max-width: 100vw - 16px`, `overflow: auto`, `overscroll-behavior: contain`, `overflow-wrap: anywhere`; all in `tokens.css`); title wrapper `.sheet-sticky-top`, Done/actions wrapper `.sheet-sticky-bottom` (opaque `rgb(var(--glass-tint))` so scrolled text never shows through). Verified at 320 x 256 and 320 x 568: fits the viewport, scrolls inside, no horizontal scroll, title and Done fully visible at scroll top and bottom. Buttons use `min-height` and wrap; the grab handle is hidden when height < 400 px |
+| long content, 320 px / 400 % zoom (A7.6) | the dialog itself is the scroll container (`dialog.glass-thick`: `max-height: 100dvh - 16px`, `max-width: 100vw - 16px`, `overflow: auto`, `overscroll-behavior: contain`, `overflow-wrap: anywhere`; all in `tokens.css`); title wrapper `.sheet-sticky-top` (`min-height: var(--sheet-top-h)` = 64 px), Done/actions wrapper `.sheet-sticky-bottom` (`min-height: var(--sheet-bottom-h)` = 72 px), both opaque `rgb(var(--glass-tint))` so scrolled text never shows through. **S1 (2.4.11):** `html`'s scroll-padding does not reach a dialog, so `dialog.glass-thick` and `dialog.surface` carry `scroll-padding-top: calc(var(--sheet-top-h) + 8px)` and `scroll-padding-bottom: calc(var(--sheet-bottom-h) + 8px)`; if Milo's real sticky parts are taller, he overrides the two custom properties on the dialog (a larger real height with smaller tokens leaves an overlap). Verified by tabbing forward and backward through 30 buttons at 400 x 500, 320 x 256 and 320 x 568: 0 of 30 under the header or footer in every case. Verified at 320 x 256 and 320 x 568: fits the viewport, scrolls inside, no horizontal scroll, title and Done fully visible at scroll top and bottom. Buttons use `min-height` and wrap; the grab handle is hidden when height < 400 px |
 | reduced transparency / contrast | `--surface`, hairline, scrim unchanged |
 
 ### 6.7 Banners
@@ -310,7 +330,7 @@ No icon-only decorations. HIG: avoid alerts for undoable actions; single delete 
 | State | Visual |
 |---|---|
 | default / hover / pressed / focus | button table; Esc = Cancel, focus returns to the trigger |
-| loading | destructive button spinner; Cancel disabled; body unchanged |
+| loading | destructive button spinner; Cancel gets `aria-disabled="true"` (never the `disabled` attribute, so focus is not dropped); body unchanged |
 | blocked (U1 while resetting) | inline warning row (glyph + ink text) above the buttons, role status; action stays busy |
 | error | inline error row, buttons re-enabled, label becomes [Try again] |
 | done | sheet closes, success toast |
@@ -320,7 +340,7 @@ No icon-only decorations. HIG: avoid alerts for undoable actions; single delete 
 Toasts never float over content. They are rendered into a **reserved toast region** (`.toast-region`, an in-flow block, collapsed to 0 height when empty, expanding with `grid-template-rows 0fr -> 1fr` at `--dur`, instant under reduced motion):
 - Home: directly under the "Your library" heading row and its inline note (so it is above the grid and below the focus target the person just used), full content width, left aligned.
 - Inside a dialog (A1): the region is the last child above the sticky footer, so it is spoken from the dialog's own status region and cannot sit outside the modal.
-The toast itself is `.glass-thick` (radius `--radius-lg`, padding `--space-3 --space-4`, max width `min(100%, 420px)`), text `--type-small` `--ink`, optional small tertiary action only for items that are not essential (essential actions use the persistent patterns in 6.5). It is not focusable. It leaves after 3 s (pauses on hover and when it contains focus); the status text is announced separately and is not tied to the visual. Because nothing is fixed or sticky at the bottom, no focused element can be covered by a toast. The only sticky layers are the top bar and the sheet footer; `html` has `scroll-padding-top: calc(var(--bar-stack-h) + 8px + safe-top + 16px)` and `scroll-padding-bottom: 32px`, and `.sheet-sticky-bottom` is excluded by the dialog's own scrolling. Verified: tabbing upward through 25 controls under a 56 px sticky bar keeps every focused control at least 80 px from the top.
+The toast itself is `.glass-thick` (radius `--radius-lg`, padding `--space-3 --space-4`, max width `min(100%, 420px)`), text `--type-small` `--ink`, optional small tertiary action only for items that are not essential (essential actions use the persistent patterns in 6.5). It is not focusable. It stays at least 5 s and pauses while hovered (it is not focusable, so there is no focus pause); the status text is announced separately and is not tied to the visual. Because nothing is fixed or sticky at the bottom, no focused element can be covered by a toast. The only sticky layers are the top bar and the sheet footer; `html` has `scroll-padding-top: calc(var(--bar-stack-h) + 8px + safe-top + 16px)` and `scroll-padding-bottom: 32px`, and dialogs get their own `scroll-padding-top/bottom` (S1, section 6.6). Verified: tabbing upward through 25 controls under a 56 px sticky bar keeps every focused control at least 80 px from the top.
 
 ### 6.10 Plain text pages (How it works, Resources)
 Same top bar, then `<main class="prose">` on `--bg`: column `max-width: var(--measure)` (68ch), margin-inline auto, padding-inline `--gutter`, margin-block `--space-6`.
@@ -378,7 +398,7 @@ HIG Motion: purposeful, brief, optional; frequent interactions (hover/press) are
 ## 9. Open items / UNVERIFIED
 - UNVERIFIED: real Safari/Firefox rendering of the glass (measured in Chromium only). Verify with the browser matrix test; `-webkit-backdrop-filter` is included.
 - UNVERIFIED: the true `@supports not (backdrop-filter)` branch (Chromium supports it); simulated by rewriting the CSS.
-- UNVERIFIED: real Windows High Contrast themes (Playwright emulation only; its `Highlight` outline came out as a dark translucent color); the `:has(:focus-visible)` card ring is not tested.
+- UNVERIFIED: real Windows High Contrast themes (Aquatic, Desert, Night sky, black/white; Playwright emulation only). Ring is now `CanvasText` for buttons and links, `Highlight` for chips; the `:has(:focus-visible)` card ring is not tested.
 - UNVERIFIED: `.toast-region` height transition and the `scroll-padding` values are measured only with a generic sticky bar, not the built page; Tess should repeat the Tab-through test on the real Home.
 - UNVERIFIED: whether the `Copied` badge at 3 s plus text-spacing overrides (D3) clips on a 88 px swatch; check with the WCAG text-spacing bookmarklet once built.
 - UNVERIFIED: `min()` inside `rgb(... / alpha)` for the tint clamp works in Chromium (measured). Older Safari/Firefox are expected to support it but this is untested; `.glass` therefore declares a plain `background` first, so an engine that rejects the layered form keeps the untinted glass.
