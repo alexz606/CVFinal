@@ -1,12 +1,15 @@
 /* Vision worker (contract C1, docs/decisions.md D-001). Owner: wasm-expert.
  *
- * Classic worker: `new Worker('worker.js')`. importScripts is not available in module workers
+ * Classic worker: `new Worker('worker.js')`. Needs its own CSP (D-003): script-src 'self' 'wasm-unsafe-eval'
+ * 'unsafe-eval'; connect-src 'self' data: (Embind uses new Function; the Wasm is fetched from a data: URL).
+ * This file itself uses no eval.
+ * importScripts is not available in module workers
  * (MDN WorkerGlobalScope.importScripts). Loads opencv.js exactly once per worker and the C2 pipeline.
  *
  * main -> worker  {type:'extract', id, bitmap /* ImageBitmap, transferred *\/, options:{k, maxSide, resultMaxSide}}
  * worker -> main  {type:'ready', version}
+ *                 {type:'progress', id, stage}               stage: 'prepare' | 'cluster' | 'finish' (D-005)
  *                 {type:'fatal', message}                    engine cannot run (load failed / runtime aborted)
- *                 {type:'progress', id, stage}               'decode' | 'cluster' | 'done'
  *                 {type:'result', id, palette, quantized:{width, height, buffer /* RGBA, transferred *\/}, timings}
  *                 {type:'error', id, code /* 'E3' | 'E_PIPELINE' *\/, message}
  *
@@ -14,8 +17,7 @@
  *   the global `cv` is an Emscripten *thenable* Module, NOT a Promise (`cv instanceof Promise === false`,
  *   cv.Mat undefined right after importScripts). `await cv` never settles: resolving a Promise with a
  *   thenable whose then() calls back synchronously loops forever in microtasks and starves the worker's
- *   event loop. So: wait with cv.then(callback), never resolve/await/return the Module itself, and drop
- *   its `then` once ready so nobody can fall into that trap later. A real Promise (future builds) also works.
+ *   event loop. So (D-002): wait with cv.then(callback), delete its `then`, only then resolve with it.
  *
  * Out of memory (measured): a failed C++ allocation throws a bare number (exception pointer; this build has
  * no cv.exceptionFromPtr), with the Wasm heap at its 1 GiB maximum; a failed JS-side allocation throws a
@@ -82,22 +84,17 @@ try {
   loadError = e;
 }
 
+// Readiness, D-002 (the only allowed pattern): use cv if cv.Mat already exists, else wait with cv.then and drop
+// `then` before resolving. Never `await cv` / `instanceof Promise`. onAbort during load also rejects.
 const ready = loadError ? Promise.reject(loadError) : new Promise((resolve, reject) => {
   rejectLoad = reject;
   if (runtimeAborted) { reject(new Error('OpenCV runtime aborted: ' + runtimeAborted)); return; }
-  const c = self.cv;
-  const done = (mod) => {
-    // Never pass the Module to resolve(): it is a thenable (see header).
-    if (mod && typeof mod === 'object') self.cv = mod;
-    if (self.cv && typeof self.cv.then === 'function' && !(self.cv instanceof Promise)) delete self.cv.then;
-    if (typeof self.cv.Mat !== 'function') { reject(new Error('OpenCV runtime initialised without cv.Mat')); return; }
-    resolve();
-  };
-  try {
-    if (c instanceof Promise) c.then(done, reject);          // Promise-style build
-    else if (typeof c.then === 'function') c.then(done);     // Emscripten thenable (the shipped 4.13.0 file)
-    else done(c);                                            // already initialised
-  } catch (e) { reject(e); }
+  if (typeof self.cv.Mat === 'function') {
+    if (typeof self.cv.then === 'function') delete self.cv.then;
+    resolve(self.cv);
+    return;
+  }
+  self.cv.then((m) => { delete m.then; self.cv = m; resolve(m); });
 });
 
 ready.then(() => {
@@ -159,7 +156,7 @@ async function runExtract(msg) {
     });
 
     const t0 = performance.now();
-    postMessage({ type: 'progress', id, stage: 'decode' });
+    postMessage({ type: 'progress', id, stage: 'prepare' });
     let imageData;
     try {
       imageData = decode(bitmap, Math.min(DECODE_MAX_SIDE, Math.max(options.maxSide, options.resultMaxSide) * DECODE_FACTOR));
@@ -186,7 +183,7 @@ async function runExtract(msg) {
       total: performance.now() - t0,
       heapBytes: heapBytes(),
     });
-    postMessage({ type: 'progress', id, stage: 'done' });
+    postMessage({ type: 'progress', id, stage: 'finish' });
     postMessage({ type: 'result', id, palette: out.palette, quantized: { width: q.width, height: q.height, buffer }, timings },
       [buffer]);
   } catch (err) {

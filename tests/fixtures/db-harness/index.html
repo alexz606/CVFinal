@@ -51,6 +51,19 @@ try {
     check('deleteEntry true', (await db.deleteEntry(ids[0])) === true);
     check('deleteEntry again false', (await db.deleteEntry(ids[0])) === false);
     check('deleted entry gone', (await db.getEntry(ids[0])) === null && (await db.listEntries()).length === 2);
+    // undo: getEntry -> deleteEntry -> restoreEntry (checked again after the reload)
+    const snap = await db.getEntry(ids[2]);
+    await db.deleteEntry(ids[2]);
+    check('delete before restore', (await db.getEntry(ids[2])) === null);
+    check('restoreEntry resolves with the id', (await db.restoreEntry(snap)) === ids[2]);
+    const back = await db.getEntry(ids[2]);
+    check('restored entry: same fields, colors, palette id, identical Blobs', back.name === snap.name && back.createdAt === 2000 && back.k === 6 && back.colors.length === 2 && back.paletteId === snap.paletteId
+      && await bytes(back.original) === await bytes(e[2].original) && await bytes(back.result) === await bytes(e[2].result) && await bytes(back.thumb) === await bytes(e[2].thumb));
+    check('restored entry listed in the same order', (await db.listEntries()).map((l) => l.id).join() === [ids[1], ids[2]].join());
+    await db.restoreEntry(snap);
+    check('restoreEntry twice is harmless (one entry, one palette)', (await db.listEntries()).filter((l) => l.id === ids[2]).length === 1);
+    let rbad; try { await db.restoreEntry({ ...snap, original: null }); } catch (x) { rbad = x; }
+    check('restoreEntry invalid input -> UNKNOWN', rbad?.code === 'UNKNOWN');
     // atomic: missing blob rejects, nothing stored
     let bad; try { await db.savePhotoWithPalette({ ...e[0], thumb: null }); } catch (x) { bad = x; }
     check('invalid input -> DbError UNKNOWN, nothing stored', bad?.name === 'DbError' && bad.code === 'UNKNOWN' && (await db.listEntries()).length === 2);
@@ -59,7 +72,7 @@ try {
     const est = await db.estimateStorage();
     check('estimateStorage', typeof est.usage === 'number' && typeof est.quota === 'number', JSON.stringify(est));
     check('requestPersist returns boolean', typeof (await db.requestPersist()) === 'boolean');
-    state.ids = [ids[1], ids[2]]; state.bytes = await bytes(e[1].original); state.phase = 'B';
+    state.ids = [ids[1], ids[2]]; state.bytes = await bytes(e[1].original); state.bytes2 = await bytes(e[2].original); state.phase = 'B';
     sessionStorage.setItem(KEY, JSON.stringify(state));
     say(`phase A ok: ${checks.every(Boolean)}; reloading`);
     sessionStorage.setItem(KEY + '-log', JSON.stringify(log));
@@ -72,6 +85,8 @@ try {
     check('after reload: entries survive', list.map((l) => l.id).join() === state.ids.join());
     const got = await db.getEntry(state.ids[0]);
     check('after reload: original Blob bytes identical', await bytes(got.original) === state.bytes);
+    const got3 = await db.getEntry(state.ids[1]);
+    check('after reload: restored entry back with identical Blobs, same order', await bytes(got3.original) === state.bytes2 && got3.colors.length === 2);
     check('after reload: setting survives', (await db.getSetting('k')) === 8);
 
     // ---- export -> reset -> import

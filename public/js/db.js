@@ -196,7 +196,7 @@ export function getEntry(id) {
     tx.objectStore('photos').get(id).onsuccess = (e) => { photo = e.target.result; };
     tx.objectStore('palettes').index('photoId').get(id).onsuccess = (e) => {
       palette = e.target.result;
-      set(photo ? { ...photo, colors: palette?.colors ?? [], k: palette?.k } : null);
+      set(photo ? { ...photo, colors: palette?.colors ?? [], k: palette?.k, paletteId: palette?.id } : null);
     };
   });
 }
@@ -217,6 +217,32 @@ export function deleteEntry(id) {
       tx.objectStore('history').add({ at: Date.now(), type: 'delete', photoId: id });
     };
   });
+}
+
+/**
+ * Undo a delete: put back an entry exactly as getEntry(id) returned it (same ids, same Blobs) plus a
+ * 'restore' history row, in ONE readwrite transaction. Resolves with the id on complete.
+ */
+export function restoreEntry(entry) {
+  const e = entry || {};
+  for (const [label, b] of [['original', e.original], ['result', e.result], ['thumb', e.thumb]]) {
+    if (!isBlob(b)) return Promise.reject(new DbError('UNKNOWN', `${label} must be a Blob.`));
+  }
+  if (typeof e.id !== 'string' || !Array.isArray(e.colors)) return Promise.reject(new DbError('UNKNOWN', 'Not an entry from getEntry().'));
+  const { colors, k, paletteId, ...photo } = e;
+  const palette = { id: paletteId || crypto.randomUUID(), photoId: e.id, createdAt: e.createdAt, colors, k };
+  return run('readwrite', ['photos', 'palettes', 'history'], (tx) => {
+    tx.objectStore('photos').put(photo);
+    const pl = tx.objectStore('palettes');
+    pl.index('photoId').getKey(e.id).onsuccess = (ev) => {
+      const key = ev.target.result;
+      if (key !== undefined && key !== palette.id) pl.delete(key);
+      pl.put(palette);
+    };
+    const history = tx.objectStore('history');
+    history.add({ at: Date.now(), type: 'restore', photoId: e.id });
+    trimHistory(history);
+  }).then(() => e.id);
 }
 
 export function getSetting(key) {
